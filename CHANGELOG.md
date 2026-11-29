@@ -18,6 +18,9 @@ If you skipped several releases, read every section down to the one you had.
   - how many could still be waiting after this run, over its cap.
 
   When the run ends, its summary adds the tokens it used, as the endpoint reported them. Where an endpoint doesn't report them, they're estimated, and the summary says so. Token counts before the run are estimates, so they say "about".
+## 1.8.9
+
+- **Renaming from a pattern keeps a card's name whole.** **Rename card files** tidies what a pattern adds when a value is missing: no " v" for a card without a version, no "()" for one without a creator. That tidying also ran over the card's own name, so a card called *Alien v Predator* or *Kramer v Kramer* lost its "v" and was named *Alien Predator* or *Kramer Kramer*. Now only what the pattern adds is tidied, and the card's name, creator and other values come through as they are.
 
 ## 1.8.8
 
