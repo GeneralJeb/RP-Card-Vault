@@ -2,6 +2,32 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-11-29 — section 5, Edits, Save to card, backups and history
+
+**Read:**
+- `effectiveField`, `editAfterSave`, `editHolds`, `mergeEditRecords`, `editsFollowingCards`, `changedFingerprints`, `tagsPatch`.
+- The backups: `backupStampTime`, `cardBackupsOf`, `listCardBackups`, `readCardBackup`, `backupsToPrune`.
+- `replaceCardFileBytes`, `restoreCardBackup`, `stampNow`, and `saveCardToFile`'s write, read-back and checks.
+- Tests: `test/card-files.test.js`, `test/store.test.js`.
+
+On `dev` at 1.8.8. #98 and #99 are still open, unmerged.
+
+**Issues:** #95 only. Proposals 1 (built yesterday, #99) and 3 are ticked. **Own pull requests:** #98 and #99, both green and conflict-free, waiting on the owner. A reminder was sent.
+
+**Queued bug re-checked:** the Dupes mislabel still holds; it stays deferred.
+
+**Findings:** nothing confirmed.
+- **Looked at, fine:**
+  - A save writes a backup first, reads the file back byte for byte, and compares the fields it wrote; on a mismatch it puts the original back.
+  - Restore and Replace back up the file as it is now first.
+  - Backups are kept per folder, and matched by name and extension in any case.
+  - Merging two edit records keeps both sets of notes, tags and flags.
+- **Noted, not a bug:** an edit undone while a save of it is still writing would come back after the save. That's a race inside one save, and too unlikely to change anything for.
+
+**Feature built:** round 1, proposal 3, "Show what a bulk AI run will cost before it starts, and what it cost after": [#100](https://github.com/GeneralJeb/RP-Card-Vault/pull/100) (1.10.0). Every ticked proposal on #95 is now built.
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-11-28 — section 4, Folders, moves, trash and renames
 
 **Read:**
