@@ -18,6 +18,14 @@ If you skipped several releases, read every section down to the one you had.
   - how many could still be waiting after this run, over its cap.
 
   When the run ends, its summary adds the tokens it used, as the endpoint reported them. Where an endpoint doesn't report them, they're estimated, and the summary says so. Token counts before the run are estimates, so they say "about".
+## 1.9.0
+
+- **Photos sent to the agent chat no longer carry hidden data.** A photo you attached to the agent chat was sent as it was when it was a PNG, JPEG or WebP small enough not to need shrinking, and also whenever shrinking it failed. A character card is a PNG of just that kind, with its whole card inside as text. So dropping a card into the chat sent all of it to the model, even a card from a folder you keep private from the AI, and **What was sent** showed only "[photo]". A phone photo's EXIF (where it was taken, the camera) went along too. Now every photo is cleaned before it's attached:
+  - A PNG that needs no shrinking keeps its picture exactly, with every text chunk (card text included) and its EXIF taken out.
+  - Anything else, a JPEG, a WebP or a big PNG, is drawn afresh, which carries none of the original's hidden data. It's made smaller when it's over 1600 px on its long side, as before.
+  - A photo that can't be cleaned isn't attached, and the notice says why. It's never sent as it was.
+
+  Pointing at a photo above the message box says "hidden data removed".
 ## 1.8.9
 
 - **Renaming from a pattern keeps a card's name whole.** **Rename card files** tidies what a pattern adds when a value is missing: no " v" for a card without a version, no "()" for one without a creator. That tidying also ran over the card's own name, so a card called *Alien v Predator* or *Kramer v Kramer* lost its "v" and was named *Alien Predator* or *Kramer Kramer*. Now only what the pattern adds is tidied, and the card's name, creator and other values come through as they are.
