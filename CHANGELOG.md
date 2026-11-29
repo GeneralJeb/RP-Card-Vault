@@ -8,6 +8,17 @@ and chats live in the browser and in your card folders, not in these files).
 The ones that matter are `RP_Card_Vault.html`, `serve.js` and the `lib` folder.
 If you skipped several releases, read every section down to the one you had.
 
+## 1.10.0
+
+- **A bulk AI run says what it will cost before it starts, and what it cost after.** Running a prompt on many cards (**✦ Suggest tags**, or another prompt on a selection) used to ask only "One request per card to <model>, at most <cap> this run". One prompt over a library of thousands is millions of tokens, and nothing added that up. Now the run works out each card as it would send it, up to the run's cap, before it asks, and the confirmation says:
+  - how many cards will really be sent, and about how many tokens go in, with the most that can come back out;
+  - how many are skipped because they already have a current answer;
+  - how many are in folders you keep private from the AI, and so are never sent;
+  - how many can't be sent (no cached text, or too big for the model);
+  - how many could still be waiting after this run, over its cap.
+
+  When the run ends, its summary adds the tokens it used, as the endpoint reported them. Where an endpoint doesn't report them, they're estimated, and the summary says so. Token counts before the run are estimates, so they say "about".
+
 ## 1.8.8
 
 - **Ingest no longer skips a big card's new version as a copy of the filed one.** To tell whether an incoming card is already filed, Ingest compares a signature of each file. For a file over 320 KB, that signature covers only its start and its end. So a large card edited to the same size, a typo fixed in its personality say, had the same signature as the filed one: Ingest called it an **Exact duplicate**, "Byte-identical copy already filed", and with **Skip exact duplicates** on (as it is at first) left it out. Now, before a file that big is called an exact duplicate, it is compared with the filed one byte for byte. One that differs is planned like any other card, and filed. Smaller files were never affected, because their signature covers every byte.

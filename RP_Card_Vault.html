@@ -220,7 +220,7 @@ const { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, Frag
 const APP_NAME    = "RP Card Vault";
 // The release. serve.js (VAULT_VERSION), package.json and the newest heading
 // in CHANGELOG.md say the same; test/release.test.js checks.
-const APP_VERSION = "1.8.8";
+const APP_VERSION = "1.10.0";
 
 const DB_NAME = "rpCardVault";
 const DB_VER  = 3;               // 2 added aiNotes; 3 added agentSessions
@@ -6711,7 +6711,62 @@ function aiBulkSummary(stats) {
   if (n("failed")) parts.push(n("failed") + " failed");
   if (n("overCap")) parts.push(n("overCap") + " left over the bulk cap");
   if (s.stopped) parts.push("stopped early");
+  if (n("tokensIn") || n("tokensOut")) {
+    parts.push((s.tokensEstimated ? "about " : "") + fmtNum(n("tokensIn")) + " tokens in, " + fmtNum(n("tokensOut")) + " out" +
+      (s.tokensEstimated ? " (some answers didn't report their use, so those are estimated)" : ""));
+  }
   return parts.length ? parts.join(" · ") : "Nothing to do";
+}
+
+/**
+ * What a bulk run will do, worked out before it asks. `items` follow the
+ * cards in order, one each: { state, in, out } where state is "send" (with
+ * its request's estimated tokens in, and the most it can bring back out),
+ * "cached" (has a current answer), "private" (never goes to a model),
+ * "failed" (can't be sent: no text, or too big) or "unseen" (not looked at:
+ * the run's cap was reached first). Only as many "send" as `cap` are sent.
+ * Returns { send, cached, private, failed, waiting, inTokens, outTokens }:
+ * waiting is how many could still need an answer after this run.
+ */
+function aiBulkPlan(items, cap) {
+  const max = Math.max(0, Number(cap) || 0);
+  const p = { send: 0, cached: 0, private: 0, failed: 0, waiting: 0, inTokens: 0, outTokens: 0 };
+  for (const it of items || []) {
+    const st = it && it.state;
+    if (st === "cached") p.cached++;
+    else if (st === "private") p.private++;
+    else if (st === "failed") p.failed++;
+    else if (st === "send" && p.send < max) { p.send++; p.inTokens += Math.max(0, Number(it.in) || 0); p.outTokens += Math.max(0, Number(it.out) || 0); }
+    else p.waiting++;
+  }
+  return p;
+}
+
+/** A bulk run's plan as the lines its confirmation shows. */
+function aiBulkPlanText(plan, model) {
+  const p = plan || {};
+  const cards = (k) => fmtNum(k) + " card" + (k === 1 ? "" : "s");
+  const lines = [];
+  lines.push(p.send ? cards(p.send) + " will be sent to " + model + ": about " + fmtNum(p.inTokens) + " tokens in, and at most " + fmtNum(p.outTokens) + " out."
+    : "No card will be sent to " + model + ".");
+  const one = (k, a, b) => (k === 1 ? a : b);
+  if (p.cached) lines.push(cards(p.cached) + one(p.cached, " already has a current answer and is skipped.", " already have a current answer and are skipped."));
+  if (p.private) lines.push(cards(p.private) + one(p.private, " is in a folder you keep private from the AI and is never sent.", " are in folders you keep private from the AI and are never sent."));
+  if (p.failed) lines.push(cards(p.failed) + " can't be sent (no cached text, or too big for the model).");
+  if (p.waiting) lines.push("Up to " + cards(p.waiting) + " will still be waiting after this run, over its cap.");
+  return lines.join("\n");
+}
+
+/**
+ * The tokens one answer used, from a saved AI note: { in, out, estimated }.
+ * What the endpoint reported when it did; otherwise the request's estimate
+ * in, and the answer's own length out.
+ */
+function aiNoteTokens(note) {
+  const u = note && note.usage;
+  if (u && Number.isFinite(u.prompt_tokens) && Number.isFinite(u.completion_tokens)) return { in: u.prompt_tokens, out: u.completion_tokens, estimated: false };
+  const est = (note && note.estimate) || {};
+  return { in: Math.max(0, Number(est.in) || 0), out: estimateTokens(String((note && note.text) || "")), estimated: true };
 }
 
 /* ════════════════════════════════════════════
@@ -19439,15 +19494,35 @@ function App() {
       : aiSettings.writeMode === "auto-tags-only"
       ? "added straight on as vault-only tags. Card files and their own tags are never touched"
       : "put in each card's Proposed changes as vault-only tags for you to accept. Card files and their own tags are never touched";
+    const knownTags = aiTagVocabulary(tagIndex);
+    // What the run will send and roughly what it costs, worked out first: each
+    // card as the run would see it, until the cap is reached.
+    const planItems = [];
+    let planned = 0;
+    for (const r of recs) {
+      if (planned >= cap) { planItems.push({ state: "unseen" }); continue; }
+      if (r.aiPrivate) { planItems.push({ state: "private" }); continue; }
+      const b = await dbGet(STORE_BODIES, r.id);
+      if (!b) { planItems.push({ state: "failed" }); continue; }
+      let q;
+      try { q = aiBuildRequest(kind, aiSettings, r, b, editsNow.current.get(r.fp), knownTags, {}); }
+      catch (e) { q = { error: e.message }; }
+      if (q.error) { planItems.push({ state: "failed" }); continue; }
+      if (pickAiNote(await dbAllByIndex(STORE_AINOTES, "fingerprint", r.fp), kind, model, "", q.hash).current) { planItems.push({ state: "cached" }); continue; }
+      planned++;
+      planItems.push({ state: "send", in: q.estimate.in, out: q.estimate.out });
+    }
+    const plan = aiBulkPlan(planItems, cap);
     if (!window.confirm(
       (isTags ? "Suggest tags for " : "Run \"" + action.label + "\" on ") + recs.length + " cards?\n\n" +
-      "One request per card to " + model + ", at most " + cap + " this run. Cards that already have a current answer are skipped.\n\n" +
+      aiBulkPlanText(plan, model) + "\n" +
+      "Token counts are estimates (about one token per " + AI_CHARS_PER_TOKEN + " characters); the most out is Max tokens out for each card.\n\n" +
       (isTags ? "Suggestions are " + where + "."
         : "Each answer is saved in that card's ✦ AI tab. Nothing about the cards is changed.")
     )) return;
 
-    const knownTags = aiTagVocabulary(tagIndex);
-    const stats = { answered: 0, proposed: 0, applied: 0, tags: 0, cached: 0, empty: 0, failed: 0, overCap: 0, stopped: false };
+    const stats = { answered: 0, proposed: 0, applied: 0, tags: 0, cached: 0, empty: 0, failed: 0, overCap: 0, stopped: false,
+      tokensIn: 0, tokensOut: 0, tokensEstimated: false };
     const errs = [];
     let sent = 0, streak = 0;
     stopRef.current = { stop: false };
@@ -19494,6 +19569,9 @@ function App() {
         continue;
       }
       streak = 0;
+      const used = aiNoteTokens(res.note);
+      stats.tokensIn += used.in; stats.tokensOut += used.out;
+      if (used.estimated) stats.tokensEstimated = true;
       if (!isTags) { stats.answered++; continue; }
       const prop = res.outcome.proposal;
       const n = !prop ? 0 : prop.bucket === "cardTags" ? prop.value.add.length : Array.isArray(prop.value) ? prop.value.length : 0;
