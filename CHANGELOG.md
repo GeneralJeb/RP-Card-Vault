@@ -8,6 +8,16 @@ and chats live in the browser and in your card folders, not in these files).
 The ones that matter are `RP_Card_Vault.html`, `serve.js` and the `lib` folder.
 If you skipped several releases, read every section down to the one you had.
 
+## 1.10.0
+
+- **A bulk AI run says what it will cost before it starts, and what it cost after.** Running a prompt on many cards (**✦ Suggest tags**, or another prompt on a selection) used to ask only "One request per card to <model>, at most <cap> this run". One prompt over a library of thousands is millions of tokens, and nothing added that up. Now the run works out each card as it would send it, up to the run's cap, before it asks, and the confirmation says:
+  - how many cards will really be sent, and about how many tokens go in, with the most that can come back out;
+  - how many are skipped because they already have a current answer;
+  - how many are in folders you keep private from the AI, and so are never sent;
+  - how many can't be sent (no cached text, or too big for the model);
+  - how many could still be waiting after this run, over its cap.
+
+  When the run ends, its summary adds the tokens it used, as the endpoint reported them. Where an endpoint doesn't report them, they're estimated, and the summary says so. Token counts before the run are estimates, so they say "about".
 ## 1.9.0
 
 - **Photos sent to the agent chat no longer carry hidden data.** A photo you attached to the agent chat was sent as it was when it was a PNG, JPEG or WebP small enough not to need shrinking, and also whenever shrinking it failed. A character card is a PNG of just that kind, with its whole card inside as text. So dropping a card into the chat sent all of it to the model, even a card from a folder you keep private from the AI, and **What was sent** showed only "[photo]". A phone photo's EXIF (where it was taken, the camera) went along too. Now every photo is cleaned before it's attached:
