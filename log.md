@@ -28,6 +28,13 @@ On `dev` at 1.8.8. #98 and #99 are still open, unmerged.
 
 **Queued:** the Dupes mislabel (unchanged).
 
+**Afterwards:**
+- The owner merged #98, then #99, then #100.
+- After each merge, the remaining PRs got `dev` merged in, keeping their own versions, and passed all 18 suites again. The changelog now runs 1.10.0, 1.9.0, 1.8.9.
+- `dev`'s first test run after #100 failed on macOS only: in the browser step "AI answers follow a card through a save", a 15 s wait for one Summarise answer timed out. That was before the bulk-run part #100 changed.
+- #100's last PR run, on the same tree, had passed that job, and one re-run of the job passed (run 46209056749, attempt 2). `dev` is green.
+- That's the second one-off 15 s macOS timeout this week, after #96's. Each was in a different step, and neither reproduced. If they keep coming, the macOS runner is slow enough that the test's 15 s waits are tight there. That would be a test change, for the owner to decide.
+
 ## 2026-11-28 — section 4, Folders, moves, trash and renames
 
 **Read:**
