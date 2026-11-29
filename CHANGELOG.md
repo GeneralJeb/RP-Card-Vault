@@ -16,6 +16,9 @@ If you skipped several releases, read every section down to the one you had.
   - A photo that can't be cleaned isn't attached, and the notice says why. It's never sent as it was.
 
   Pointing at a photo above the message box says "hidden data removed".
+## 1.8.9
+
+- **Renaming from a pattern keeps a card's name whole.** **Rename card files** tidies what a pattern adds when a value is missing: no " v" for a card without a version, no "()" for one without a creator. That tidying also ran over the card's own name, so a card called *Alien v Predator* or *Kramer v Kramer* lost its "v" and was named *Alien Predator* or *Kramer Kramer*. Now only what the pattern adds is tidied, and the card's name, creator and other values come through as they are.
 
 ## 1.8.8
 
