@@ -2,6 +2,33 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-11-30 — section 6, Tags, flags, saved views and search
+
+**Read:**
+- `6. TAG SYSTEM`, all of it: `normTagName`, `resolveTags`, `filterTagList`, `buildTagIndex`, `suggestTagMerges`.
+- `cleanFilters`, `sanitizeSavedViews`, `savedViewsWith`.
+- The trash and private tests (`makeTrashTest`, `makePrivateTest`).
+- In `App`: `tagIndex`, `flagCounts`, the deep-search hits, and the grid's filter.
+- Tests: `test/store.test.js`, `test/ai-pure.test.js`.
+
+On `dev` at 1.10.0 (#98, #99 and #100 merged).
+
+**Issues:** #95 only. Proposals 1 and 3 are built and merged; nothing else is ticked. **Own pull requests:** none open at the start.
+
+**Queued bug re-checked:** the Dupes mislabel still holds; it stays deferred.
+
+**Findings:**
+- **Confirmed: tag and flag counts counted hidden trashed cards.** The grid leaves trashed cards out until Show trash is on, and the code's own note says the counts do too, but `tagIndex` and `flagCounts` were built from every record. A tag on three cards, one of them trashed, said 3 and brought up 2. Fixed in [#101](https://github.com/GeneralJeb/RP-Card-Vault/pull/101) (1.10.1).
+- **Noted, not changed:**
+  - When a tag is aliased to a spelling no card uses, the sidebar shows the alias's key in lower case rather than a nicer label. That's cosmetic.
+  - The comment on `resolveTags` says it drops hidden tags, but it doesn't (`buildTagIndex` does). So Ingest's first-tag filing can file a card under a hidden tag. Whether hiding a tag should also keep it out of filing is the owner's call, not a clear bug.
+- **Looked at, fine:**
+  - Aliases are followed with a cycle guard, and only the map's own keys count ("constructor" isn't an alias).
+  - Deep-search hits from an earlier query don't count for a new one.
+  - Saved views are cleaned field by field.
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-11-29 — section 5, Edits, Save to card, backups and history
 
 **Read:**
