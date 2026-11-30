@@ -220,7 +220,7 @@ const { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, Frag
 const APP_NAME    = "RP Card Vault";
 // The release. serve.js (VAULT_VERSION), package.json and the newest heading
 // in CHANGELOG.md say the same; test/release.test.js checks.
-const APP_VERSION = "1.10.0";
+const APP_VERSION = "1.10.1";
 
 const DB_NAME = "rpCardVault";
 const DB_VER  = 3;               // 2 added aiNotes; 3 added agentSessions
@@ -2979,6 +2979,23 @@ function makeTrashTest(settings) {
     for (const seg of d.split("/")) if (seg && TRASH_NAMES.test(seg)) return true;
     return false;
   };
+}
+
+/** Whether trashed cards are on show: Show trash is on, or a trash folder is one of the folders picked. */
+function trashShown(filters, settings) {
+  const f = filters || {};
+  if (f.flags && f.flags.trash) return true;
+  const inTrash = makeTrashTest(settings);
+  return (f.dirs || []).some((k) => { const p = parseDirKey(k); return inTrash(p.rootId, p.dir); });
+}
+
+/**
+ * The cards the sidebar's tag and flag counts count: those the grid can show.
+ * Trashed cards are left out unless they're on show, so a tag's count is the
+ * number of cards clicking it brings up.
+ */
+function countedCards(records, filters, settings) {
+  return trashShown(filters, settings) ? (records || []) : (records || []).filter((r) => !r.inTrash);
 }
 
 function detectDupes(records, ignore, isExcluded) {
@@ -17616,19 +17633,21 @@ function App() {
     return m;
   }, [records]);
 
+  // Tag and flag counts count the cards the grid can show: trashed ones only while they're on show.
+  const counted = useMemo(() => countedCards(records, filters, settings), [records, filters.flags, filters.dirs, settings]);
   const tagIndex = useMemo(
-    () => buildTagIndex(records, tagMeta, settings.normalizeTags),
-    [records, tagMeta, settings.normalizeTags]
+    () => buildTagIndex(counted, tagMeta, settings.normalizeTags),
+    [counted, tagMeta, settings.normalizeTags]
   );
 
   const flagCounts = useMemo(() => {
     const m = new Map();
-    for (const r of records) for (const g of flagGroups(r.flags)) m.set(g.key, (m.get(g.key) || 0) + 1);
+    for (const r of counted) for (const g of flagGroups(r.flags)) m.set(g.key, (m.get(g.key) || 0) + 1);
     const known = allFlags().filter((f) => m.has(f.key)).map((f) => ({ key: f.key, count: m.get(f.key) }));
     // Flags whose definition was removed from Settings still count, so they can be found.
     const listed = new Set(known.map((f) => f.key));
     return known.concat(Array.from(m.keys()).filter((k) => !listed.has(k)).map((k) => ({ key: k, count: m.get(k) })));
-  }, [records, settings.customFlags]);
+  }, [counted, settings.customFlags]);
 
   const dupeExcluder = useMemo(
     () => makeDupeExcluder(settings, dupeMode),
@@ -17709,8 +17728,7 @@ function App() {
       : null;
 
     // Trashed cards stay out of view unless you asked for them.
-    const trashTest = makeTrashTest(settings);
-    const showTrash = !!fl.trash || !!(dirSel && dirSel.some((d) => trashTest(d.rootId, d.dir)));
+    const showTrash = trashShown(filters, settings);
 
     let out = records.filter((r) => {
       if (r.inTrash && !showTrash) return false;
