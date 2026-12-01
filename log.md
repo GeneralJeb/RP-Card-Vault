@@ -2,6 +2,29 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-01 — section 7, AI prompts and the ✦ AI tab
+
+**Read:**
+- `8d. AI HARNESS (pure)`: `aiFenceText`, `aiAllocate`, `aiTrimField`, `buildCardContext`, `buildFieldContext`, `aiSentSummary`, `aiPromptFields`, `aiEstimateRequest`, the request hash and the answer cache (`pickAiNote`).
+- The ✦ AI tab's notes on what is sent.
+- Tests: `test/ai-pure.test.js`, `test/ai-ui.test.js`.
+
+On `dev` at 1.10.0.
+
+**Issues:** #95 only, with no new ticks. **Own pull requests:** #101, green and conflict-free, ready since yesterday. A reminder was sent.
+
+**Queued bug re-checked:** the Dupes mislabel still holds; it stays deferred.
+
+**Findings:**
+- **Confirmed: the ✦ AI tab said the alternate greetings are never sent while sending them.** For a prompt that reads them (1.8.4), the tab listed them under "Sent:" and then said "Lorebooks and alternate greetings are counted, never sent." The panel had noted the leftover line in #95, under proposal 2. Reproduced in `test/ai-ui.test.js`. Fixed in [#102](https://github.com/GeneralJeb/RP-Card-Vault/pull/102) (1.10.2).
+- **Looked at, fine:**
+  - `<card>` and `</card>` in card text are escaped, in any case.
+  - Never cut refuses a request whose kept fields alone are over budget.
+  - What short fields don't use is handed on to the ones that were cut.
+  - A cached answer is current only for the same request hash, which covers the system prompt and the card text, and the same model.
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-11-30 — section 6, Tags, flags, saved views and search
 
 **Read:**
