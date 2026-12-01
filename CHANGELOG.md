@@ -8,6 +8,10 @@ and chats live in the browser and in your card folders, not in these files).
 The ones that matter are `RP_Card_Vault.html`, `serve.js` and the `lib` folder.
 If you skipped several releases, read every section down to the one you had.
 
+## 1.10.1
+
+- **Tag and flag counts match the cards you can see.** Trashed cards are kept out of the grid until you turn on **Show trash** or open the trash folder, but the sidebar's tag and flag counts still counted them. A tag on four cards, one of them in the trash, said 4, and clicking it brought up 3. The counts now leave trashed cards out while they're hidden, and count them again once they're on show.
+
 ## 1.10.0
 
 - **A bulk AI run says what it will cost before it starts, and what it cost after.** Running a prompt on many cards (**✦ Suggest tags**, or another prompt on a selection) used to ask only "One request per card to <model>, at most <cap> this run". One prompt over a library of thousands is millions of tokens, and nothing added that up. Now the run works out each card as it would send it, up to the run's cap, before it asks, and the confirmation says:
