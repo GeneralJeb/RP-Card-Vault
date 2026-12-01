@@ -8,6 +8,10 @@ and chats live in the browser and in your card folders, not in these files).
 The ones that matter are `RP_Card_Vault.html`, `serve.js` and the `lib` folder.
 If you skipped several releases, read every section down to the one you had.
 
+## 1.10.2
+
+- **A card's ✦ AI tab no longer says the alternate greetings are never sent when they are.** Since 1.8.4 a prompt can read the alternate greetings: a built-in prompt through **Reads**, or one of your own through its **Alternate greetings** option. The tab's note on what goes to the model then listed them under **Sent**, and in the next breath still said "Lorebooks and alternate greetings are counted, never sent." Now, for a prompt that reads them, it says only that lorebooks are counted and never sent. For a prompt that doesn't, it says the same as before.
+
 ## 1.10.0
 
 - **A bulk AI run says what it will cost before it starts, and what it cost after.** Running a prompt on many cards (**✦ Suggest tags**, or another prompt on a selection) used to ask only "One request per card to <model>, at most <cap> this run". One prompt over a library of thousands is millions of tokens, and nothing added that up. Now the run works out each card as it would send it, up to the run's cap, before it asks, and the confirmation says:

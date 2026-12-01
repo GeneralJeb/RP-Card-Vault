@@ -1849,6 +1849,9 @@ async function testNeverCut() {
   click(runBtn());
   await tick(250);
   t.ok(/## Alternate greetings\n### Greeting 1\n\*The workshop is empty\.\*/.test(lastChat().messages[1].content), "Summarise sends them once it reads them");
+  // The tab's note on what goes to the model has to agree: the greetings are sent now.
+  t.ok(seen(/Sent: [^.]*alternate greetings/) && !seen(/alternate greetings are counted, never sent/i) && seen(/Lorebooks are counted, never sent/),
+    "the tab says the greetings are sent, and no longer that they never are; the lorebook still isn't");
 
   await chooseAction("Voice check");
   relay.nextChat = { events: ev.answer("The greetings are fine.") };
@@ -1856,6 +1859,7 @@ async function testNeverCut() {
   await tick(250);
   const usr = lastChat().messages[1].content;
   t.ok(/## Alternate greetings\n### Greeting 1\n\*The workshop is empty\.\*/.test(usr), "the prompt sends them, each numbered");
+  t.ok(seen(/Sent: [^.]*alternate greetings/) && !seen(/alternate greetings are counted, never sent/i), "and so does a prompt of your own that reads them");
 }
 
 /* ── run ───────────────────────────────────────────────────────────────── */
