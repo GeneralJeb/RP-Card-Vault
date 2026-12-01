@@ -8,6 +8,9 @@ and chats live in the browser and in your card folders, not in these files).
 The ones that matter are `RP_Card_Vault.html`, `serve.js` and the `lib` folder.
 If you skipped several releases, read every section down to the one you had.
 
+## 1.10.2
+
+- **A card's ✦ AI tab no longer says the alternate greetings are never sent when they are.** Since 1.8.4 a prompt can read the alternate greetings: a built-in prompt through **Reads**, or one of your own through its **Alternate greetings** option. The tab's note on what goes to the model then listed them under **Sent**, and in the next breath still said "Lorebooks and alternate greetings are counted, never sent." Now, for a prompt that reads them, it says only that lorebooks are counted and never sent. For a prompt that doesn't, it says the same as before.
 ## 1.10.1
 
 - **Tag and flag counts match the cards you can see.** Trashed cards are kept out of the grid until you turn on **Show trash** or open the trash folder, but the sidebar's tag and flag counts still counted them. A tag on four cards, one of them in the trash, said 4, and clicking it brought up 3. The counts now leave trashed cards out while they're hidden, and count them again once they're on show.
