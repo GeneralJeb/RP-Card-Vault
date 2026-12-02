@@ -8135,11 +8135,6 @@ function agentChangeSize(proposal) {
   return { fields, chars, major: fields > AGENT_MINOR.fields || chars > AGENT_MINOR.chars };
 }
 
-/** A whole card as the model reads it: fenced, nothing trimmed. */
-function agentCardBlock(rec, body, edit, fields) {
-  return agentCardBlockParts(rec, body, edit, fields).text;
-}
-
 /**
  * The card block and where each field sits in it: { text, spans: { key: [start, end] } }.
  * A field with several sections (greetings, lorebook entries) spans from its first to its last.
