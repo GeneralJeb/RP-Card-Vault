@@ -6739,11 +6739,25 @@ function aiBulkSummary(stats) {
   if (n("failed")) parts.push(n("failed") + " failed");
   if (n("overCap")) parts.push(n("overCap") + " left over the bulk cap");
   if (s.stopped) parts.push("stopped early");
+  if (n("ms") > 0) {
+    const took = aiRunDuration(n("ms"));
+    parts.push(s.stopped ? "after " + took
+      : took + (n("sent") ? ", " + (n("ms") / 1000 / n("sent")).toFixed(1) + " s per card" : ""));
+  }
   if (n("tokensIn") || n("tokensOut")) {
     parts.push((s.tokensEstimated ? "about " : "") + fmtNum(n("tokensIn")) + " tokens in, " + fmtNum(n("tokensOut")) + " out" +
       (s.tokensEstimated ? " (some answers didn't report their use, so those are estimated)" : ""));
   }
   return parts.length ? parts.join(" · ") : "Nothing to do";
+}
+
+/** How long a run took, in words: "40 s", "12 min", "1 h 5 min". */
+function aiRunDuration(ms) {
+  const sec = Math.max(0, Math.round((Number(ms) || 0) / 1000));
+  if (sec < 60) return sec + " s";
+  const min = Math.round(sec / 60);
+  if (min < 60) return min + " min";
+  return Math.floor(min / 60) + " h" + (min % 60 ? " " + (min % 60) + " min" : "");
 }
 
 /**
@@ -19609,6 +19623,7 @@ function App() {
       tokensIn: 0, tokensOut: 0, tokensEstimated: false };
     const errs = [];
     let sent = 0, streak = 0;
+    const startedAt = Date.now();
     stopRef.current = { stop: false };
     for (let i = 0; i < recs.length; i++) {
       // As it is when its turn comes: saving it meanwhile gives it a new fingerprint.
@@ -19667,6 +19682,9 @@ function App() {
       }
     }
     setScan(SCAN_IDLE);
+    // How long it took, and per request sent: the run times that tell whether sending several at once would pay.
+    stats.ms = Date.now() - startedAt;
+    stats.sent = sent;
     await logOp(isTags ? "aiBulkTags" : "aiBulkRun", Object.assign({ count: recs.length, model, action: action.label }, stats));
     const summary = aiBulkSummary(stats);
     showToast("✦ " + action.label + ": " + summary + (errs.length ? " — " + errs.join(" | ") : ""),

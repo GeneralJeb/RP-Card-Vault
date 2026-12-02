@@ -22,7 +22,7 @@ const { mod: V } = loadPureRegion([
   "aiNoteId", "makeAiNote", "pickAiNote", "aiHash",
   "emptyProposal", "proposalOf", "proposalCount", "mergeProposal", "proposalWithout",
   "proposalAcceptPatch", "proposalFieldIsStale", "AI_PROPOSAL_KINDS", "AI_TIGHTEN_FIELDS",
-  "aiBulkSummary", "aiBulkPlan", "aiBulkPlanText", "aiNoteTokens", "effectiveField", "effectiveTags", "vaultTagsOf", "flagsOf", "flagDef", "addFlagEntries", "flagGroups", "isLoopbackAddress", "aiAddressWarning", "aiRoomChars", "aiFitWarning", "normalizeAiBase", "originOfUrl",
+  "aiBulkSummary", "aiRunDuration", "aiBulkPlan", "aiBulkPlanText", "aiNoteTokens", "effectiveField", "effectiveTags", "vaultTagsOf", "flagsOf", "flagDef", "addFlagEntries", "flagGroups", "isLoopbackAddress", "aiAddressWarning", "aiRoomChars", "aiFitWarning", "normalizeAiBase", "originOfUrl",
   "AI_PROMPT_RULES_DEFAULT", "aiAllActions", "aiTagExclusions", "aiTagVocabulary", "aiKnownTagsText", "buildTagIndex", "filterTagList",
   "resolveTags", "suggestTagMerges", "aiCleanTag", "aiSentSummary", "aiActionDef",
   "AI_CRITIQUE_FACTS", "agentModelOf", "withAgentModel", "mdInline", "mdPlain", "flagGroupTitle",
@@ -711,6 +711,10 @@ console.log("\nbulk tagging summary");
   t.eq(V.aiBulkSummary({ failed: 3, stopped: true }), "3 failed · stopped early", "failures and early stops are reported");
   t.eq(V.aiBulkSummary({}), "Nothing to do", "an empty run says so");
   t.eq(V.aiBulkSummary({ answered: 2, tokensIn: 5000, tokensOut: 800 }), "2 cards answered · 5,000 tokens in, 800 out", "and what the run used, as the endpoint reported it");
+  t.eq(V.aiBulkSummary({ answered: 200, sent: 200, ms: 38 * 60000 }), "200 cards answered · 38 min, 11.4 s per card", "says how long the run took, and per card sent");
+  t.eq(V.aiBulkSummary({ answered: 5, sent: 5, ms: 12 * 60000 + 4000, stopped: true }), "5 cards answered · stopped early · after 12 min", "a stopped run says how long it ran");
+  t.eq(V.aiBulkSummary({ cached: 3, sent: 0, ms: 900 }), "3 skipped (already answered) · 1 s", "a run that sent nothing gives its time, with no per-card figure");
+  t.eq([V.aiRunDuration(40000), V.aiRunDuration(12 * 60000), V.aiRunDuration(65 * 60000), V.aiRunDuration(120 * 60000)], ["40 s", "12 min", "1 h 5 min", "2 h"], "durations read as seconds, minutes or hours");
   t.ok(/^2 cards answered · about 5,000 tokens in, 800 out \(some answers didn't report/.test(V.aiBulkSummary({ answered: 2, tokensIn: 5000, tokensOut: 800, tokensEstimated: true })),
     "estimated when an answer didn't report its use, and says so");
 }
