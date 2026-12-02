@@ -4593,24 +4593,68 @@ function placeholdersLeft(text) {
 const PREV_BODY_SUFFIX = "\u0000before";
 function prevBodyKey(id) { return id + PREV_BODY_SUFFIX; }
 
-/** A card as named pieces of text, for comparing two versions of it: [{ key, label, text }]. */
+/**
+ * Some card data as text that two equal values always give alike: keys in
+ * order, at every depth, and numbers written as numbers ("0.5", 0.50 and 0.5
+ * are one). Front ends rewrite such data on every export without changing it.
+ */
+function cardDataText(v) {
+  const norm = (x) => {
+    if (Array.isArray(x)) return x.map(norm);
+    if (x && typeof x === "object") {
+      const o = {};
+      for (const k of Object.keys(x).sort()) o[k] = norm(x[k]);
+      return o;
+    }
+    if (typeof x === "string" && x.trim() !== "" && /^-?\d+(\.\d+)?$/.test(x.trim())) return Number(x.trim());
+    return x;
+  };
+  return v == null ? "" : JSON.stringify(norm(v), null, 1);
+}
+
+/** A card's Character's Note (extensions.depth_prompt) as text: the note, then where it goes. */
+function characterNoteText(ext) {
+  const d = ext && typeof ext === "object" ? ext.depth_prompt : null;
+  if (!d || typeof d !== "object" || !String(d.prompt || "").trim()) return "";
+  return String(d.prompt) + "\n(depth " + (d.depth == null ? "?" : d.depth) + (d.role ? ", role " + d.role : "") + ")";
+}
+
+/**
+ * A card as named pieces of text, for comparing two versions of it:
+ * [{ key, label, text, minor }]. "Other card data" is everything else in the
+ * card's extensions; front ends rewrite parts of it on every export, so it is
+ * minor: shown when it changes, never enough on its own to mark a card changed.
+ */
 function cardCompareParts(body) {
   const b = body || {};
+  const ext = b.extensions && typeof b.extensions === "object" ? b.extensions : {};
   const out = [{ key: "name", label: "Name", text: String(b.name || "") }];
   for (const f of CARD_FIELDS) out.push({ key: f.key, label: f.label, text: String(b[f.key] || "") });
+  out.push({ key: "character_note", label: "Character's Note", text: characterNoteText(ext) });
+  out.push({ key: "creator", label: "Creator", text: String(b.creator || "") });
+  out.push({ key: "character_version", label: "Version", text: String(b.character_version || "") });
+  out.push({ key: "nickname", label: "Nickname", text: String(b.nickname || "") });
   out.push({ key: "tags", label: "Tags", text: (b.tags || []).join(", ") });
   out.push({ key: "alternate_greetings", label: "Alternate greetings",
     text: (b.alternate_greetings || []).map((g, i) => "— greeting " + (i + 1) + " —\n" + g).join("\n\n") });
   out.push({ key: "lorebook", label: "Lorebook", text: agentLoreText(b.lorebook) });
+  const rest = {};
+  for (const k of Object.keys(ext)) if (k !== "depth_prompt") rest[k] = ext[k];
+  out.push({ key: "other", label: "Other card data", text: Object.keys(rest).length ? cardDataText(rest) : "", minor: true });
   return out;
 }
 
-/** What differs between two versions of a card: [{ key, label, before, after }]. */
+/** What differs between two versions of a card: [{ key, label, before, after, minor }]. */
 function cardChanges(before, after) {
   const a = cardCompareParts(before), b = cardCompareParts(after);
   const out = [];
-  for (let i = 0; i < a.length; i++) if (a[i].text !== b[i].text) out.push({ key: a[i].key, label: a[i].label, before: a[i].text, after: b[i].text });
+  for (let i = 0; i < a.length; i++) if (a[i].text !== b[i].text) out.push({ key: a[i].key, label: a[i].label, before: a[i].text, after: b[i].text, minor: !!a[i].minor });
   return out;
+}
+
+/** Whether changes are enough to mark a card changed outside the vault: one that isn't minor. */
+function marksChanged(changes) {
+  return (changes || []).some((c) => !c.minor);
 }
 
 /** A backup's time from its stamp ("20261107-090503"), as a number of milliseconds, or 0. */
@@ -18363,7 +18407,8 @@ function App() {
           // Changed twice before you looked: compared with what you last saw.
           const was = (prev.changedOutside && await dbGet(STORE_BODIES, prevBodyKey(r.id))) || await dbGet(STORE_BODIES, r.id);
           const changes = was ? cardChanges(was, bodyOf.get(r.id)) : [];
-          if (!changes.length) { await dbDel(STORE_BODIES, prevBodyKey(r.id)); continue; }
+          // "Other card data" alone doesn't mark a card: front ends rewrite it on every export.
+          if (!marksChanged(changes)) { await dbDel(STORE_BODIES, prevBodyKey(r.id)); continue; }
           res.records[i] = Object.assign({}, r, { changedOutside: { at: Date.now(), fields: changes.map((c) => c.label) } });
           await dbPut(STORE_BODIES, was, prevBodyKey(r.id));
         }
