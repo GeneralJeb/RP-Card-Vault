@@ -1,5 +1,5 @@
 {
-  "nextSection": 8,
+  "nextSection": 9,
   "sectionCount": 14,
   "debateRound": 2,
   "proposalIssues": [
@@ -12,7 +12,7 @@
       "number": 103
     }
   ],
-  "lastRun": "2026-12-01",
+  "lastRun": "2026-12-02",
   "queued": [
     {
       "found": "2026-11-27",
@@ -20,7 +20,7 @@
       "title": "Dupes lists a big card and its same-size edit as Exact copies",
       "what": "detectDupes groups by byteSignature alone, which samples files over 320 KB, so two different same-size versions of a large card (an edited JSON card, say) are listed under Exact copies, whose hint says they're literally the same file. Thinning is safe: verifiedExactCopies leaves the different one alone. But the view says something untrue.",
       "reproduce": "Make two JSON cards over 320 KB that differ only in a same-length edit about 300 KB in (see #96's test). Run processCardFile on each, then detectDupes([a, b]): one exact group, and wastedBytes counts the second file.",
-      "rechecked": "2026-12-01: still holds on dev 1.10.0. Still deferred, for the same reason."
+      "rechecked": "2026-12-02: unchanged on dev 1.10.2 (no change to the dupes code since the last re-check). Still deferred."
     }
   ],
   "requests": [],
@@ -36,6 +36,30 @@
       "item": 3,
       "title": "Show what a bulk AI run will cost before it starts, and what it cost after",
       "pr": 100
+    },
+    {
+      "round": 2,
+      "item": 2,
+      "title": "Compare a card's Character's Note, creator, version and nickname when it changes outside the vault",
+      "pr": 104
+    },
+    {
+      "round": 2,
+      "item": 3,
+      "title": "What was sent says which model and host got each request, and what it was for",
+      "pr": 104
+    },
+    {
+      "round": 2,
+      "item": 4,
+      "title": "A bulk AI run says how long it took",
+      "pr": 104
+    },
+    {
+      "round": 2,
+      "item": 5,
+      "title": "Keep the evidence when the Mac browser test fails, and remove the one piece of dead code",
+      "pr": 104
     }
   ]
 }

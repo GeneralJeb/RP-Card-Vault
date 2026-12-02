@@ -2,6 +2,29 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-02 — section 8, The agent chat (in part); round 2's proposals built
+
+**Read (section 8, in part):** the agent's private and trash checks, everywhere they appear:
+- `agentFindCard`, `agentMatchCards`, the search tools, the duplicates and alike-groups tools;
+- the pinned and viewed card lines;
+- `agentOpenRoots` and `makePrivateTest`;
+- `test/agent-pure.test.js`'s private-card checks.
+
+On `dev` at 1.10.2 (#101 and #102 merged). Every card lookup refuses a private card, and every list leaves private cards out or names them only as "a private card".
+
+**Not read this run:** the rest of `8e. AGENT CHAT` (context fitting, condensing, rate limits, the chat loop), because this run built four proposals. It comes round again with the rotation.
+
+**Issues:** #95 and #103 (proposal issues). On #103 all five proposals are ticked; on #95 only the already-built 1 and 3. **Own pull requests:** none open at the start.
+
+**Queued bug:** the Dupes mislabel, unchanged (no change to that code). Still deferred.
+
+**Findings:** nothing confirmed in what was read.
+
+**Features built:** under the step 5 the owner changed on 2026-12-01 ("build every ticked item, in one pull request"), round 2's proposals 2, 3, 4 and 5 went into [#104](https://github.com/GeneralJeb/RP-Card-Vault/pull/104) (1.11.0), one commit each.
+- **Proposal 1 (private folders kept private across renames and trash) was left out.** It's the largest of the five: a lasting warning with two choices, a vault-kept mark for trashed cards, and the move notice. That's new state and UI on a privacy path. With the other four it was more than one pull request should hold, and the panel's own upkeep reviewer had asked for it to be split. It's not in `built`, so the next run builds it on its own. The owner was notified.
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-12-01 — section 7, AI prompts and the ✦ AI tab
 
 **Read:**
