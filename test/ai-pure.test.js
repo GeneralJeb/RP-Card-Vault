@@ -22,7 +22,7 @@ const { mod: V } = loadPureRegion([
   "aiNoteId", "makeAiNote", "pickAiNote", "aiHash",
   "emptyProposal", "proposalOf", "proposalCount", "mergeProposal", "proposalWithout",
   "proposalAcceptPatch", "proposalFieldIsStale", "AI_PROPOSAL_KINDS", "AI_TIGHTEN_FIELDS",
-  "aiBulkSummary", "aiRunDuration", "aiBulkPlan", "aiBulkPlanText", "aiNoteTokens", "effectiveField", "effectiveTags", "vaultTagsOf", "flagsOf", "flagDef", "addFlagEntries", "flagGroups", "isLoopbackAddress", "aiAddressWarning", "aiRoomChars", "aiFitWarning", "normalizeAiBase", "originOfUrl",
+  "aiBulkSummary", "aiSentEntry", "aiSentHeader", "aiSentShowing", "aiRunDuration", "aiBulkPlan", "aiBulkPlanText", "aiNoteTokens", "effectiveField", "effectiveTags", "vaultTagsOf", "flagsOf", "flagDef", "addFlagEntries", "flagGroups", "isLoopbackAddress", "aiAddressWarning", "aiRoomChars", "aiFitWarning", "normalizeAiBase", "originOfUrl",
   "AI_PROMPT_RULES_DEFAULT", "aiAllActions", "aiTagExclusions", "aiTagVocabulary", "aiKnownTagsText", "buildTagIndex", "filterTagList",
   "resolveTags", "suggestTagMerges", "aiCleanTag", "aiSentSummary", "aiActionDef",
   "AI_CRITIQUE_FACTS", "agentModelOf", "withAgentModel", "mdInline", "mdPlain", "flagGroupTitle",
@@ -717,6 +717,26 @@ console.log("\nbulk tagging summary");
   t.eq([V.aiRunDuration(40000), V.aiRunDuration(12 * 60000), V.aiRunDuration(65 * 60000), V.aiRunDuration(120 * 60000)], ["40 s", "12 min", "1 h 5 min", "2 h"], "durations read as seconds, minutes or hours");
   t.ok(/^2 cards answered · about 5,000 tokens in, 800 out \(some answers didn't report/.test(V.aiBulkSummary({ answered: 2, tokensIn: 5000, tokensOut: 800, tokensEstimated: true })),
     "estimated when an answer didn't report its use, and says so");
+}
+
+console.log("\nWhat was sent says which model and host got each request, and what for");
+{
+  const card = JSON.stringify({ messages: [{ role: "system", content: "Be brief." }, { role: "user", content: "<card>Ada</card>" }], maxTokens: 500 });
+  const e = V.aiSentEntry(card, { for: "Summarise · Ada", host: "api.deepseek.com", defaultModel: "deepseek-flash" }, 1);
+  t.ok(e.source === "Card action" && e.for === "Summarise · Ada" && e.model === "deepseek-flash" && e.serverDefault && e.host === "api.deepseek.com",
+    "a card prompt names no model: the entry says the server's default, which one it is, and the host");
+  t.eq(V.aiSentHeader(e), "Card action · Summarise · Ada · deepseek-flash (the server's default) · api.deepseek.com · ~" + Math.ceil(card.length / 4) + "t",
+    "and its header reads that way");
+  const agent = JSON.stringify({ model: "kimi", messages: [{ role: "user", content: "hi" }],
+    tools: [{ type: "function", function: { name: "read_card", description: "Read a card's whole text." } }, { type: "function", function: { name: "list_cards", description: "List cards." } }] });
+  const a = V.aiSentEntry(agent, { for: "your message", host: "api.example.com", defaultModel: "deepseek-flash" }, 2);
+  t.ok(a.source === "Agent chat" && a.model === "kimi" && !a.serverDefault, "an agent request that names its own model shows that model, not the server's");
+  t.eq(a.tools, [{ name: "read_card", description: "Read a card's whole text." }, { name: "list_cards", description: "List cards." }], "its tools are kept by name, with their descriptions");
+  t.ok(/· kimi · api\.example\.com · ~\d+t · 2 tools sent$/.test(V.aiSentHeader(a)), "and the header counts them", V.aiSentHeader(a));
+  t.ok(/the server's default model/.test(V.aiSentHeader(V.aiSentEntry(card, {}, 3))), "with no relay known, it still says the server's default applied");
+  t.eq(V.aiSentEntry("not json", {}, 4), null, "a body that isn't JSON isn't logged");
+  t.eq(V.aiSentShowing(50, 50), "", "while every request is kept, nothing is said");
+  t.eq(V.aiSentShowing(50, 73), "Showing the latest 50 of 73 requests this session; older ones aren't kept.", "once older ones have gone, it says how many there were");
 }
 
 console.log("\na bulk run says what it will send, and roughly what it costs, before it starts");
