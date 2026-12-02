@@ -3,8 +3,9 @@
  *
  *   node test/run-all.js
  *
- * Two of the four need nothing but Node. The other two do more the moment the
- * optional dev dependencies are present, and say so when they're not:
+ * Every *.test.js file here, one after another. Most need nothing but Node.
+ * The ones that drive the page do more the moment the optional dev
+ * dependencies are present, and say so when they're not:
  *
  *   npm install --no-save jsdom react@18 react-dom@18 fake-indexeddb @babel/standalone@7.23.9
  *
