@@ -1,5 +1,5 @@
 {
-  "nextSection": 9,
+  "nextSection": 10,
   "sectionCount": 14,
   "debateRound": 2,
   "proposalIssues": [
@@ -12,7 +12,7 @@
       "number": 103
     }
   ],
-  "lastRun": "2026-12-02",
+  "lastRun": "2026-12-03",
   "queued": [
     {
       "found": "2026-11-27",
@@ -20,7 +20,7 @@
       "title": "Dupes lists a big card and its same-size edit as Exact copies",
       "what": "detectDupes groups by byteSignature alone, which samples files over 320 KB, so two different same-size versions of a large card (an edited JSON card, say) are listed under Exact copies, whose hint says they're literally the same file. Thinning is safe: verifiedExactCopies leaves the different one alone. But the view says something untrue.",
       "reproduce": "Make two JSON cards over 320 KB that differ only in a same-length edit about 300 KB in (see #96's test). Run processCardFile on each, then detectDupes([a, b]): one exact group, and wastedBytes counts the second file.",
-      "rechecked": "2026-12-02: unchanged on dev 1.10.2 (no change to the dupes code since the last re-check). Still deferred."
+      "rechecked": "2026-12-03: unchanged on dev 1.10.2 (no change to the dupes code). Still deferred."
     }
   ],
   "requests": [],
@@ -60,6 +60,12 @@
       "item": 5,
       "title": "Keep the evidence when the Mac browser test fails, and remove the one piece of dead code",
       "pr": 104
+    },
+    {
+      "round": 2,
+      "item": 1,
+      "title": "Keep private folders private when they're renamed outside the vault or their cards are trashed",
+      "pr": 105
     }
   ]
 }

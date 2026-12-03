@@ -2,6 +2,33 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-03 — section 9, serve.js (in part); round 2's proposal 1 built
+
+**Read (section 9, in part):**
+- The AI relay's config and key handling. It forgets the key when the host changes.
+- The workspace routes' path checks (`wsResolve`). They're solid.
+
+On `dev` at 1.10.2.
+
+**Not read this run:** destinations and streams, because this run built proposal 1. They come round again with the rotation.
+
+**Issues:** #95 and #103 (proposal issues), with no new ticks. **Own pull requests:** #104, green and conflict-free, waiting more than a day. A reminder was sent.
+
+**Queued bug:** the Dupes mislabel, unchanged (no change to that code). Still deferred.
+
+**Findings:** nothing confirmed in what was read.
+
+**Features built:** round 2's proposal 1, the last one not yet built, went into [#105](https://github.com/GeneralJeb/RP-Card-Vault/pull/105) (1.12.0):
+- a lasting warning for a private folder a scan no longer finds, with "Mark the new folder private" and "Forget it", repeated in bulk AI run confirmations;
+- trashed private cards stay private until they leave the trash;
+- a move notice when cards become visible to the AI.
+
+Every ticked proposal on #95 and #103 is now built.
+- **Noted in the PR:** a root whose subfolders are all deleted can keep a stale folder list, which could hide a missing private folder. That's not confirmed as its own bug yet; worth a look when section 2 comes round.
+- **Note for later:** #104 (1.11.0) and #105 (1.12.0) both change the version files. Whichever merges second needs `dev` merged in.
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-12-02 — section 8, The agent chat (in part); round 2's proposals built
 
 **Read (section 8, in part):** the agent's private and trash checks, everywhere they appear:
