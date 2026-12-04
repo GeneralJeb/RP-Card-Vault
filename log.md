@@ -15,7 +15,7 @@ On `dev` at 1.10.2 (unchanged since 567b71e).
 **Queued bug:** the Dupes mislabel, unchanged. Still deferred.
 
 **Findings:**
-- **Confirmed: another program on the vault's port was taken for the vault.** `probeExisting` counted any JSON answer to `/__vault/status` as the vault. With a program answering a JSON 404 on the port, `serve.js` said "already running", opened that program and exited 0, instead of saying the port is taken. Reproduced with a JSON-404 server. Fixed in [#106](https://github.com/GeneralJeb/RP-Card-Vault/pull/106) (1.10.3).
+- **Confirmed: another program on the vault's port was taken for the vault.** `probeExisting` counted any JSON answer to `/__vault/status` as the vault. With a program answering a JSON 404 on the port, `serve.js` said "already running", opened that program and exited 0, instead of saying the port is taken. Reproduced with a JSON-404 server. Fixed in [#106](https://github.com/GeneralJeb/RP-Card-Vault/pull/106) (1.10.3). Its first CI run failed only the Mac browser test, which timed out after 15 s on an unrelated step ("AI answers follow a card through a save"). That's the known Mac timeout. The one re-run passed.
 - **Looked at, not bugs:**
   - The guard allows requests with no Origin or Sec-Fetch-Site. That's for programs like the launchers' probes, since browsers always send Sec-Fetch-Site.
   - `/__vault/shutdown` needs POST and X-Vault.
