@@ -2,6 +2,28 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-04 — section 10, The local server
+
+**Read:**
+- `serve.js`: "Who may use /__vault/" (`vaultGuard`), "What this server hands out" (`STATIC_FILES`, the CSP, the base headers, the static handler), port checks, `--restart` (`probeExisting`, `requestShutdown`, the EADDRINUSE handler), `browserCommands` and `openInBrowser`.
+- The page's `vaultFetch` and `SECURITY.md`.
+
+On `dev` at 1.10.2 (unchanged since 567b71e).
+
+**Issues:** #95 and #103 (proposal issues). Every ticked item is already in `built`, so nothing new to build. **Own pull requests:** #104 and #105, both green and conflict-free, waiting a day or more. A reminder was sent.
+
+**Queued bug:** the Dupes mislabel, unchanged. Still deferred.
+
+**Findings:**
+- **Confirmed: another program on the vault's port was taken for the vault.** `probeExisting` counted any JSON answer to `/__vault/status` as the vault. With a program answering a JSON 404 on the port, `serve.js` said "already running", opened that program and exited 0, instead of saying the port is taken. Reproduced with a JSON-404 server. Fixed in [#106](https://github.com/GeneralJeb/RP-Card-Vault/pull/106) (1.10.3).
+- **Looked at, not bugs:**
+  - The guard allows requests with no Origin or Sec-Fetch-Site. That's for programs like the launchers' probes, since browsers always send Sec-Fetch-Site.
+  - `/__vault/shutdown` needs POST and X-Vault.
+  - Static files are served by exact name only.
+  - SECURITY.md describes the browser case and matches the code.
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-12-03 — section 9, serve.js (in part); round 2's proposal 1 built
 
 **Read (section 9, in part):**
