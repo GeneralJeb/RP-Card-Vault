@@ -389,6 +389,34 @@ console.log("\nserve.js refuses a port it can't use, in plain words");
   }
 }
 
+let otherOnPort = null;   // run at the end, with the other servers
+console.log("\nanother program on the port isn't taken for the vault");
+{
+  const { isVaultStatus } = require("../serve.js");
+  t.ok(isVaultStatus(200, JSON.stringify({ destinations: [], features: ["dest"], build: 11, version: "1.0.0" })), "a vault's status answer is the vault");
+  t.ok(!isVaultStatus(404, '{"error":"not found"}'), "another program's JSON 404 isn't");
+  t.ok(!isVaultStatus(200, '{"ok":true}') && !isVaultStatus(200, "null") && !isVaultStatus(200, "<html>"), "nor some other JSON, or a web page");
+
+  const http = require("http");
+  const { spawn } = require("child_process");
+  const other = http.createServer((q, r) => { r.writeHead(404, { "Content-Type": "application/json" }); r.end('{"error":"not found"}'); });
+  otherOnPort = () => new Promise((done) => {
+    other.listen(0, "127.0.0.1", () => {
+      const port = other.address().port;
+      const child = spawn(process.execPath, [path.join(ROOT, "serve.js"), String(port), "--no-open", "--restart"], { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+      let said = "";
+      child.stdout.on("data", (c) => (said += c)); child.stderr.on("data", (c) => (said += c));
+      const kill = setTimeout(() => child.kill(), 20000);
+      child.on("exit", (code) => {
+        clearTimeout(kill); other.close();
+        t.ok(code === 1 && /isn't the vault/.test(said) && !/already running/.test(said),
+          "serve.js says the port is in use by something else, not that the vault is already running", said.slice(0, 300));
+        done();
+      });
+    });
+  });
+}
+
 console.log("\nthe .vbs opens your default browser when it can run the vault (run for real on Windows)");
 {
   const vbs = read("RP Card Vault.vbs");
@@ -639,4 +667,4 @@ async function unixLaunchers() {
   }
 }
 
-unixLaunchers().then(() => t.done());
+unixLaunchers().then(() => { console.log("\nserve.js on a port another program holds"); return otherOnPort(); }).then(() => t.done());
