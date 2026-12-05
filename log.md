@@ -2,6 +2,33 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-05 — section 11, Vault data: backups, export, import and the archive
+
+**Read:**
+- Automatic backups of vault data: `vaultDataBackupNames`, `vaultDataFilesToPrune`, `vaultDataWeight`, `backupOutweighs`, `autoBackupDue`, `autoBackupTarget`, and `backupVaultData` in App.
+- The restore offer, `buildVaultExport`, `applyVaultData` and `importVault`.
+- The archive's crypto and reading: `aesExpandKey`, `aesCtrLE`, `winzipAesKeys`, `winzipAesEncrypt`, `winzipAesDecrypt`, `readZipEntry`, `safeArchivePath`, `readArchiveManifest`, `planArchiveRestore` and `openVaultArchive`.
+- Tests: `test/archive.test.js`.
+
+On `dev` at 1.10.2 (unchanged).
+
+**Issues:** #95 and #103 (proposal issues), with no new ticks; everything ticked is built. **Own pull requests:** #104, #105 and #106, all green and conflict-free, waiting a day or more. A reminder was sent.
+
+**Queued bug:** the Dupes mislabel, unchanged. Still deferred.
+
+**Findings:**
+- **Confirmed: an archive entry encrypted with AES-128 or AES-192 was refused as "wrong password".** `readZipEntry` accepts WinZip strengths 1–3, but `winzipAesKeys` always used AES-256 sizes (a 16-byte salt and a 32-byte key). An entry built from the spec at strength 1 (on Node's crypto) failed with the right password. Fixed in [#107](https://github.com/GeneralJeb/RP-Card-Vault/pull/107) (1.10.4).
+  - Installing a zip tool (pyzipper) to make a real third-party archive was refused by the session's permission check, so the reproduction uses a spec-built entry instead.
+- **Looked at, not bugs:**
+  - An emptier backup can't push out a fuller one: an outweighing backup is never pruned, and nothing is written while the vault is empty.
+  - A wrong password fails the verifier or the HMAC.
+  - Archive paths are checked (`..`, drive paths and device names), and duplicate names that differ only in case are refused.
+  - The import keeps folders private.
+
+**Not read this run:** the failed-read screen (`probeReads`) and the problem log in depth; both were covered on 2026-11-26 and 11-27.
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-12-04 — section 10, The local server
 
 **Read:**
