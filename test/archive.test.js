@@ -65,6 +65,21 @@ function nodeWinzipDecrypt(password, raw) {
   return out;
 }
 
+/** WinZip AE-2 encryption at strength 1, 2 or 3 (AES-128/192/256), straight from the spec on Node's crypto. */
+function nodeWinzipEncrypt(password, data, strength) {
+  const n = 8 + 8 * strength, salt = crypto.randomBytes(n / 2);
+  const keys = crypto.pbkdf2Sync(Buffer.from(password, "utf8"), salt, 1000, 2 * n + 2, "sha1");
+  const ecb = crypto.createCipheriv("aes-" + n * 8 + "-ecb", keys.subarray(0, n), null);
+  ecb.setAutoPadding(false);
+  const ctr = Buffer.alloc(Math.ceil(data.length / 16) * 16);
+  for (let i = 0; i < ctr.length / 16; i++) ctr.writeUInt32LE(i + 1, i * 16);
+  const ks = Buffer.concat([ecb.update(ctr), ecb.final()]);
+  const enc = Buffer.alloc(data.length);
+  for (let i = 0; i < data.length; i++) enc[i] = data[i] ^ ks[i];
+  const tag = crypto.createHmac("sha1", keys.subarray(n, 2 * n)).update(enc).digest().subarray(0, 10);
+  return new Uint8Array(Buffer.concat([salt, keys.subarray(2 * n), enc, tag]));
+}
+
 function findPython() {
   for (const cmd of ["python3", "python", "py"]) {
     const r = spawnSync(cmd, ["-c", "import zipfile,sys; print(sys.version_info[0])"], { encoding: "utf8" });
@@ -113,6 +128,12 @@ function findPython() {
     const bent = enc.slice(); bent[40] ^= 1;
     t.eq((await failsWith(() => V.winzipAesDecrypt("correct horse", bent))).kind, "password", "one changed byte fails the HMAC");
     t.eq(hex(V.aesCtrLE(V.aesExpandKey(new Uint8Array(32)), new Uint8Array(0))), "", "an empty file encrypts to nothing");
+    for (const [strength, bits] of [[1, 128], [2, 192], [3, 256]]) {
+      const other = nodeWinzipEncrypt("correct horse", Buffer.from(data), strength);
+      t.eq(Buffer.from(await V.winzipAesDecrypt("correct horse", other, strength)).toString(), Buffer.from(data).toString(),
+        "AES-" + bits + ", as other zip tools may write it, opens with the right password");
+      t.eq((await failsWith(() => V.winzipAesDecrypt("wrong horse", other, strength))).kind, "password", "and AES-" + bits + " still refuses a wrong one");
+    }
     const uni = await V.winzipAesEncrypt("pässwörd ✓", data);
     t.eq(nodeWinzipDecrypt("pässwörd ✓", Buffer.from(uni)).length, data.length, "a password with accents and symbols is taken as UTF-8, as 7-Zip does");
   }

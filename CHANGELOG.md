@@ -8,6 +8,14 @@ and chats live in the browser and in your card folders, not in these files).
 The ones that matter are `RP_Card_Vault.html`, `serve.js` and the `lib` folder.
 If you skipped several releases, read every section down to the one you had.
 
+## 1.10.4
+
+- **Restoring an archive that another zip tool re-encrypted.** The vault's own
+  archives use AES-256, but tools like WinZip or 7-Zip can also encrypt with
+  AES-128 or AES-192. An archive like that was refused with "wrong password",
+  even with the right one. Now all three open, and a wrong password is still
+  refused.
+
 ## 1.10.2
 
 - **A card's ✦ AI tab no longer says the alternate greetings are never sent when they are.** Since 1.8.4 a prompt can read the alternate greetings: a built-in prompt through **Reads**, or one of your own through its **Alternate greetings** option. The tab's note on what goes to the model then listed them under **Sent**, and in the next breath still said "Lorebooks and alternate greetings are counted, never sent." Now, for a prompt that reads them, it says only that lorebooks are counted and never sent. For a prompt that doesn't, it says the same as before.
