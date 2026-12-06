@@ -2,6 +2,35 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-06 — section 12, Launchers, packaging and CI
+
+**Read:**
+- `start.sh` (reading `vault.local`, finding Node, the Python fallback's staged copy);
+- `stop.sh` (shutdown through the vault's own address only);
+- `Start RP Card Vault.command`, `sw.js` and its `LIB_HASH`;
+- `.github/workflows/release.yml` (the zip's file list, the notes from CHANGELOG);
+- README.md's links;
+- `test/release.test.js`, and `test/launchers.test.js`'s parity checks.
+
+The Windows `.bat`/`.vbs` launchers were not re-read line by line: their `vault.local` parity and staging lists are covered by the tests above.
+
+On `dev` at 1.10.2 (unchanged).
+
+**Issues:** #95 and #103 (proposal issues), with no new ticks; everything ticked is built. **Own pull requests:** #104, #105, #106 and #107, all green and conflict-free, waiting a day or more. A reminder was sent.
+
+**Queued bug:** the Dupes mislabel, unchanged. Still deferred.
+
+**Findings:**
+- **Confirmed: the release zip's README linked to three files the zip didn't have**: `docs/portable.md` (the user guide for USB drives and untrusted computers), `docs/development.md` and `CONTRIBUTING.md`. Reproduced by running the workflow's copy step into a temporary folder and resolving the README's links. Fixed in [#108](https://github.com/GeneralJeb/RP-Card-Vault/pull/108) (1.10.5): the zip ships `docs/portable.md`, the developer links go to GitHub, and a test checks every README link against the zip.
+- **Looked at, not bugs:**
+  - `start.sh` and `stop.sh` read `vault.local` identically.
+  - The Python fallback stages exactly the served files.
+  - `stop.sh` can't stop another program.
+  - The `.command` defers to `start.sh`.
+  - The service worker never caches `/__vault/`.
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-12-05 — section 11, Vault data: backups, export, import and the archive
 
 **Read:**
