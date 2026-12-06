@@ -39,6 +39,9 @@ function fragmentProblems(name, text) {
   return out;
 }
 
+/** Text matched as itself inside a RegExp. */
+function reEscape(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+
 /** The next version: a minor raise when anything is new, else a patch. */
 function nextVersion(version, hasFeature) {
   const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(version));
@@ -70,6 +73,7 @@ function release(root, opts) {
   const read = (f) => fs.readFileSync(path.join(root, f), "utf8");
   const write = (f, s) => fs.writeFileSync(path.join(root, f), s);
   const old = JSON.parse(read("package.json")).version;
+  const oldRe = reEscape(old);
   const v = opts.version || nextVersion(old, fragments.some((f) => f.name.indexOf("feature-") === 0));
   const swap = (file, re, count) => {
     let n = 0;
@@ -77,10 +81,10 @@ function release(root, opts) {
     if (n < count) throw new Error(file + ": didn't find version " + old);
     write(file, s);
   };
-  swap("RP_Card_Vault.html", new RegExp('const APP_VERSION = "' + old.replace(/\./g, "\\.") + '"'), 1);
-  swap("serve.js", new RegExp('const VAULT_VERSION = "' + old.replace(/\./g, "\\.") + '"'), 1);
-  swap("package.json", new RegExp('"version": "' + old.replace(/\./g, "\\.") + '"'), 1);
-  swap("package-lock.json", new RegExp('"version": "' + old.replace(/\./g, "\\.") + '"', "g"), 2);
+  swap("RP_Card_Vault.html", new RegExp('const APP_VERSION = "' + oldRe + '"'), 1);
+  swap("serve.js", new RegExp('const VAULT_VERSION = "' + oldRe + '"'), 1);
+  swap("package.json", new RegExp('"version": "' + oldRe + '"'), 1);
+  swap("package-lock.json", new RegExp('"version": "' + oldRe + '"', "g"), 2);
   write("CHANGELOG.md", changelogWith(read("CHANGELOG.md"), v, fragments));
   for (const f of fragments) fs.unlinkSync(path.join(dir, f.name));
   return v;
