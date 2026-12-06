@@ -220,7 +220,7 @@ const { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, Frag
 const APP_NAME    = "RP Card Vault";
 // The release. serve.js (VAULT_VERSION), package.json and the newest heading
 // in CHANGELOG.md say the same; test/release.test.js checks.
-const APP_VERSION = "1.11.1";
+const APP_VERSION = "1.12.0";
 
 const DB_NAME = "rpCardVault";
 const DB_VER  = 3;               // 2 added aiNotes; 3 added agentSessions
@@ -874,6 +874,7 @@ const DEFAULT_SETTINGS = {
   autoRescan: false,
   trashKey: "",                  // "rootId::dir" - where "move to trash" sends things
   privateFolders: [],            // "rootId::dir" keys whose cards never go to an AI (and their subfolders)
+  privateTrashed: [],            // record ids of cards trashed out of a private folder: still private while in the trash
   destinations: [],              // where Send to front end can put cards: see DEST_KINDS
   defaultDestination: "",        // the id that S and the Send button use
   backupBeforeSave: true,        // keep a timestamped copy before overwriting a card
@@ -2969,6 +2970,53 @@ function makePrivateTest(settings) {
 }
 
 const AI_PRIVATE_MESSAGE = "This card is in a folder you keep private from the AI, so nothing from it is sent to a model.";
+
+/**
+ * Private folders that a scan of their folder no longer finds: renamed or
+ * moved outside the vault, and so, by path, private no more. Only folders
+ * whose root has been scanned count (a root that's offline keeps its last
+ * folder list), and a whole root kept private is never "missing".
+ * Returns [{ key, rootId, rootName, dir }].
+ */
+function missingPrivateFolders(privateFolders, roots) {
+  const out = [];
+  for (const key of privateFolders || []) {
+    const p = parseDirKey(key);
+    if (!p.dir) continue;
+    const root = (roots || []).find((r) => r.id === p.rootId);
+    if (!root || !root.lastScan || isImportRoot(root)) continue;
+    const want = p.dir.toLowerCase();
+    if ((root.dirs || []).some((d) => String(d).toLowerCase() === want)) continue;
+    out.push({ key, rootId: p.rootId, rootName: root.name, dir: p.dir });
+  }
+  return out;
+}
+
+/** The warning a missing private folder gets, in the app and in bulk-run confirmations. */
+function missingPrivateText(m) {
+  return "Private folder \"" + m.rootName + "/" + m.dir + "\" wasn't found. If you renamed or moved it, its cards are no longer private.";
+}
+
+/**
+ * Cards kept private in the trash: the record ids of cards trashed out of a
+ * private folder. A card moved there keeps its privacy until it leaves the
+ * trash. `moves` are [{ from: rec, to: { id, rootId, dir } }]; `isPrivate`
+ * and `inTrash` are (rootId, dir) tests. Returns the new list.
+ */
+function privateTrashAfterMoves(list, moves, isPrivate, inTrash) {
+  const kept = new Set(list || []);
+  for (const m of moves || []) {
+    const wasPrivate = isPrivate(m.from.rootId, m.from.dir) || kept.has(m.from.id);
+    kept.delete(m.from.id);
+    if (wasPrivate && inTrash(m.to.rootId, m.to.dir) && !isPrivate(m.to.rootId, m.to.dir)) kept.add(m.to.id);
+  }
+  return Array.from(kept);
+}
+
+/** How many moved cards the AI can now see that it couldn't before. */
+function nowVisibleToAi(moves, wasPrivate, isPrivateAfter) {
+  return (moves || []).filter((m) => wasPrivate(m.from) && !isPrivateAfter(m.to)).length;
+}
 
 /** (rootId, dir) → true when that folder is, or is inside, the trash. */
 function makeTrashTest(settings) {
@@ -12379,6 +12427,26 @@ function WorkspaceModal({ onClose, onToast, initialPath }) {
  * loop and tools, handed the workspace, the vault (read-only), the model via
  * the relay, and your approval.
  */
+/** The lasting warning for a private folder a scan no longer finds, with its two choices. */
+function MissingPrivateFolder({ item, root, privateFolders, onReplace }) {
+  const [pick, setPick] = useState("");
+  const isKey = (d) => (privateFolders || []).indexOf(dirKey(item.rootId, d)) >= 0;
+  const options = ((root && root.dirs) || []).filter((d) => !isKey(d));
+  return (
+    <div className="private-missing" role="alert" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", padding: "7px 12px",
+      background: acRgba("warm", 0.12), borderBottom: "1px solid var(--border-subtle)", fontSize: 12, color: "var(--text-primary)" }}>
+      <span style={{ flex: "1 1 260px" }}>⚠ {missingPrivateText(item)}</span>
+      <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label="The folder it became"
+        style={{ fontSize: 11.5, padding: "3px 6px", background: "var(--bg-input)", color: "var(--text-primary)", border: "1px solid var(--border-subtle)", borderRadius: 4 }}>
+        <option value="">Its new folder…</option>
+        {options.map((d) => <option key={d} value={d}>{item.rootName + "/" + d}</option>)}
+      </select>
+      <SmallBtn color="warm" disabled={!pick} onClick={() => onReplace(item.key, dirKey(item.rootId, pick))}>Mark the new folder private</SmallBtn>
+      <SmallBtn color="muted" onClick={() => onReplace(item.key, "")}>Forget it</SmallBtn>
+    </div>
+  );
+}
+
 function AgentPanel({ ai, relay, agent, onSaveAgent, records, editsMap, tagIndex, sortKey, shuffleSeed, onOpenAiSettings, onToast, onPatchEdit, onPatchMany, onOpenCard, roots, privateFolders, onCardFiles, dupes, onSimilar }) {
   const [sessions, setSessions] = useState([]);
   const [sess, setSess] = useState(() => newAgentSession(uid(), Date.now()));
@@ -17710,6 +17778,7 @@ function App() {
   const records = useMemo(() => {
     const inTrash = makeTrashTest(settings);
     const isPrivate = makePrivateTest(settings);
+    const keptPrivate = new Set(settings.privateTrashed || []);
     return cards.map((c) => {
       const e = editsMap.get(c.fp);
       const tags = effectiveTags(c, e);
@@ -17728,13 +17797,14 @@ function App() {
         edited: isEdited(e),
         aiPending: proposalCount(e && e.aiProposal) > 0,
         inTrash: inTrash(c.rootId, c.dir),
-        aiPrivate: isPrivate(c.rootId, c.dir),
+        // A card trashed out of a private folder stays private until it leaves the trash.
+        aiPrivate: isPrivate(c.rootId, c.dir) || (keptPrivate.has(c.id) && inTrash(c.rootId, c.dir)),
         sentState: sendDest ? destinationStatus(c, e, sendDest, sendDestIndex).state : "",
       });
       r.search = searchBlobFor(r);
       return r;
     });
-  }, [cards, editsMap, settings.trashKey, settings.privateFolders, sendDest, sendDestIndex]);
+  }, [cards, editsMap, settings.trashKey, settings.privateFolders, settings.privateTrashed, sendDest, sendDestIndex]);
 
   const recById = useMemo(() => {
     const m = new Map();
@@ -19030,6 +19100,14 @@ function App() {
     } catch (e) { showToast("Couldn't create folder: " + e.message, "red"); }
   }, [roots, showToast]);
 
+  // Private folders a scan no longer finds (renamed or moved outside the vault): warned about until you choose.
+  const missingPrivate = useMemo(() => missingPrivateFolders(settings.privateFolders, roots), [settings.privateFolders, roots]);
+  const replacePrivate = useCallback((oldKey, newKey) => {
+    const list = (settings.privateFolders || []).filter((k) => k !== oldKey);
+    if (newKey && list.indexOf(newKey) < 0) list.push(newKey);
+    patchSettings({ privateFolders: list });
+  }, [settings.privateFolders, patchSettings]);
+
   const moveCards = useCallback(async (ids, destRoot, destDir, opts) => {
     opts = opts || {};
     const recs = ids.map((id) => recById.get(id)).filter(Boolean);
@@ -19053,6 +19131,7 @@ function App() {
     let moved = 0, skipped = 0, failed = 0;
     const errs = [];
     const touched = new Set([destRoot.id]);
+    const moves = [];   // { from: rec, to: { id, rootId, dir } }, for keeping trashed private cards private
     for (let i = 0; i < movable.length; i++) {
       const rec = movable[i];
       const srcRoot = roots.find((x) => x.id === rec.rootId);
@@ -19060,26 +19139,37 @@ function App() {
       try {
         const res = await moveCardTo(rec, srcRoot, destRoot, destDir);
         if (res.skipped) skipped++; else moved++;
+        if (!res.skipped) moves.push({ from: rec, to: { id: destRoot.id + ":" + (res.dir ? res.dir + "/" : "") + res.name, rootId: destRoot.id, dir: res.dir || "" } });
         // The card keeps its short id at its new path.
         if (!res.skipped && rec.sid) sidHintsRef.current[destRoot.id + ":" + (res.dir ? res.dir + "/" : "") + res.name] = rec.sid;
         touched.add(srcRoot.id);
       } catch (e) { failed++; if (errs.length < 3) errs.push(rec.file + ": " + e.message); }
     }
     setScan(SCAN_IDLE);
+    // A card trashed out of a private folder stays private; one moved out of
+    // private keeping (to a folder that isn't private) is visible to the AI now, and the notice says so.
+    const isPrivateNow = makePrivateTest(settings), inTrashNow = makeTrashTest(settings);
+    const keptBefore = settings.privateTrashed || [];
+    const keptAfter = privateTrashAfterMoves(keptBefore, moves, isPrivateNow, inTrashNow);
+    if (keptAfter.length !== keptBefore.length || keptAfter.some((id) => keptBefore.indexOf(id) < 0)) patchSettings({ privateTrashed: keptAfter });
+    const visible = nowVisibleToAi(moves, (from) => !!from.aiPrivate,
+      (to) => isPrivateNow(to.rootId, to.dir) || keptAfter.indexOf(to.id) >= 0);
+    const visibleText = visible ? fmtNum(visible) + " card" + (visible === 1 ? " is" : "s are") + " no longer in a private folder: now visible to the AI" : "";
     if (!opts.silent) {
       const verb = (opts.verb === "trashed") ? " sent to " : " moved to ";
       showToast(
         moved + verb + label +
         (skipped ? ", " + skipped + " already there" : "") +
         (failed ? ", " + failed + " failed — " + errs.join(" | ") : "") +
-        (locked.length ? ". " + lockedText : ""),
-        failed ? "red" : locked.length ? "warm" : "green"
+        (locked.length ? ". " + lockedText : "") +
+        (visibleText ? ". " + visibleText : ""),
+        failed ? "red" : (locked.length || visible) ? "warm" : "green"
       );
       setSelection(new Set());
-    }
+    } else if (visibleText) showToast(visibleText, "warm");
     runScanRef.current(Array.from(touched), false, { quiet: true });
     return { moved, skipped, failed, label, errs };
-  }, [recById, roots, showToast, folderRoles]);
+  }, [recById, roots, showToast, folderRoles, settings, patchSettings]);
 
   /* ---- cards that read alike ---- */
   const [similar, setSimilar] = useState(null);   // { groups, compared, at } once looked for
@@ -19713,7 +19803,10 @@ function App() {
       planItems.push({ state: "send", in: q.estimate.in, out: q.estimate.out });
     }
     const plan = aiBulkPlan(planItems, cap);
+    // A private folder renamed or moved outside the vault is private no more: said again here, before anything is sent.
+    const lostPrivate = missingPrivateFolders(settings.privateFolders, roots).map(missingPrivateText);
     if (!window.confirm(
+      (lostPrivate.length ? "⚠ " + lostPrivate.join("\n⚠ ") + "\n\n" : "") +
       (isTags ? "Suggest tags for " : "Run \"" + action.label + "\" on ") + recs.length + " cards?\n\n" +
       aiBulkPlanText(plan, model) + "\n" +
       "Token counts are estimates (about one token per " + AI_CHARS_PER_TOKEN + " characters); the most out is Max tokens out for each card.\n\n" +
@@ -19791,7 +19884,7 @@ function App() {
     const summary = aiBulkSummary(stats);
     showToast("✦ " + action.label + ": " + summary + (errs.length ? " — " + errs.join(" | ") : ""),
       stats.failed ? "warm" : "green");
-  }, [scan.running, aiSettings, aiRelay, recById, tagIndex, runAi, showToast]);
+  }, [scan.running, aiSettings, aiRelay, recById, tagIndex, runAi, showToast, settings.privateFolders, roots]);
 
   const bulkAiTags = useCallback((ids) => bulkAiRun(ids, "tags"), [bulkAiRun]);
 
@@ -20624,6 +20717,10 @@ function App() {
               ) : null} />
 
             <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
+              {missingPrivate.map((m) => (
+                <MissingPrivateFolder key={m.key} item={m} root={roots.find((r) => r.id === m.rootId)}
+                  privateFolders={settings.privateFolders} onReplace={replacePrivate} />
+              ))}
               {/* toolbar */}
               <div style={{
                 display: "flex", alignItems: "center", gap: 8, padding: "7px 12px", flexShrink: 0,
