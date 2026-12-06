@@ -8,7 +8,7 @@ and chats live in the browser and in your card folders, not in these files).
 The ones that matter are `RP_Card_Vault.html`, `serve.js` and the `lib` folder.
 If you skipped several releases, read every section down to the one you had.
 
-## 1.10.3
+## 1.11.1
 
 - **Starting the vault on a port another program uses.** If some other program
   on the vault's port answered with any JSON (many do, even for a page they
@@ -16,6 +16,12 @@ If you skipped several releases, read every section down to the one you had.
   already running", opened that program's address in your browser and quit.
   Now it checks the answer really came from the vault, and otherwise says the
   port is in use by something that isn't the vault and suggests another port.
+## 1.11.0
+
+- **A card changed in your front end shows changes to its Character's Note, creator, version and nickname.** The vault compared two versions of a card only on its name, its main fields, tags, alternate greetings and lorebook. So when a front end changed only a card's Character's Note (the note that goes into the prompt every turn), its creator, its version or its nickname, the card got no ✎ changed-outside mark, and **Replace with another file** said the card "reads the same as this one does now", right before overwriting it. Those four are now compared, shown and marked like the other fields. Anything else a front end keeps in a card's extensions shows as **Other card data** when it changes. It never sets the ✎ mark by itself, since some front ends rewrite their own settings on every export. Values are compared without regard to key order, or to a number written as text, so a rewrite that changes nothing isn't shown.
+- **What was sent says which model and host got each request, and what it was for.** Each entry under **✦ AI → What was sent this session** now names the prompt and card it was for (or your message, the chat's title, condensing the chat), the model, and the host. A request that names no model says the server's default applied, and which model that is, so the card prompts' model and the agent chat's own can be told apart. An agent request lists the tools sent with it, with their descriptions a click away. Once more than 50 requests have gone out, it says it's showing the latest 50 of how many, since older ones aren't kept.
+- **A bulk AI run says how long it took.** Its summary and its entry in the vault's log now give the run's time and the seconds per card sent ("38 min, 11.4 s per card"), or how long it ran before it stopped.
+- **For the project's tests:** the Mac test run now keeps the browser test's screenshot when it fails, as the others do, and each browser-test step prints how long it took. An unused function was removed from the page. Nothing changes for you.
 
 ## 1.10.2
 
