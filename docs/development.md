@@ -29,7 +29,8 @@ On GitHub, every pull request runs: every suite on Windows (the browser test in 
 
 - Work goes into the `dev` branch through pull requests. `main` holds releases, and `dev` is merged into it by hand.
 - The version lives in four places that must agree (a test checks): `APP_VERSION` in `RP_Card_Vault.html`, `VAULT_VERSION` in `serve.js`, `package.json` (and its lockfile), and the newest `## x.y.z` heading of `CHANGELOG.md`.
-- The first change after a release raises the version and starts a new `CHANGELOG.md` section; later changes add to it.
+- Pull requests don't raise the version or edit `CHANGELOG.md`, so two of them never conflict over those lines. Each user-facing change adds its own notes file to [`changes/`](../changes/README.md) instead.
+- To release, `node tools/release.js` raises the version (minor if anything is new, else patch), moves the waiting notes into a new `CHANGELOG.md` section and empties `changes/`. That goes into `dev` as its own pull request, and `dev` is then merged into `main`.
 - When `main` gets a version that has no release yet, GitHub tags it `v<version>` and publishes a release with that version's changelog section.
 
 ## Working on the code
@@ -39,7 +40,7 @@ For anyone picking the project up, person or coding assistant. These are the thi
 - **Start from `dev`, not `main`.** `main` only moves at a release and can be many versions behind. Branch from `dev` and open the pull request into `dev`.
 - **Where things are.** `RP_Card_Vault.html` is the whole page. Everything above the `/*__PURE_JS_END__*/` line is plain JavaScript with no React in it, which the tests load straight from the file (`test/pure-region.js`); put new logic there and keep the components below it thin. `serve.js` is the local server and has no dependencies. Nothing may load from the internet.
 - **Reproduce before fixing.** Write the failing check first, see it fail, then fix. A test that only confirms what the code already does proves nothing.
-- **A user-facing change raises the version** in all four places and adds a `CHANGELOG.md` entry. Entries are written for someone using the vault, not reading its code: what was wrong or missing, then what happens now. A change to tests, workflows or these documents alone doesn't raise it.
+- **A user-facing change adds a notes file to `changes/`**: `fix-<short-name>.md` or `feature-<short-name>.md`, holding its `CHANGELOG.md` entries. Entries are written for someone using the vault, not reading its code: what was wrong or missing, then what happens now. Leave the version and `CHANGELOG.md` alone; the release raises them (see Branches and releases). A change to tests, workflows or these documents alone needs no notes.
 - **Your organising work is keyed by content.** Notes, tags, flags, ratings and unsaved changes are stored under a fingerprint of a card's name, description and first message, so copies of one card share them. Anything new kept on that record has to be carried in `editAfterSave` and `mergeEditRecords`, or it is lost when a card is saved or edited elsewhere.
 - **Card files are only changed by copy, check, then replace.** Saves, moves, renames and restores all compare what was written byte for byte before the original goes. Keep to that for anything new that writes a card file.
 - **Chromium 153 closes itself** when a page that has saved a folder reopens its saved data (fixed in 154). The page shows a notice instead of opening on 153. Playwright 1.63's own Chromium is a 153, so in that browser the browser test skips the steps that reload after a folder is added; don't add a reload to a step that runs there.
