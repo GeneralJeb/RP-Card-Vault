@@ -264,8 +264,13 @@ async function main() {
 
   const step = async (title, fn) => {
     console.log("\n" + title);
-    try { await fn(); }
+    // Each step says how long it took, so a timeout shows whether the runner is
+    // only slow (every step longer) or one step hangs.
+    const began = Date.now();
+    const took = () => "  (" + ((Date.now() - began) / 1000).toFixed(1) + " s)";
+    try { await fn(); console.log(took()); }
     catch (e) {
+      console.log(took());
       t.ok(false, title + " — " + e.message.split("\n")[0]);
       const shot = path.join(process.env.RUNNER_TEMP || os.tmpdir(), "vault-browser-fail.png");
       try { await page.screenshot({ path: shot, fullPage: true }); console.log("  screenshot: " + shot); } catch (x) { /* page gone */ }

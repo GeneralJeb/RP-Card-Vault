@@ -220,7 +220,7 @@ const { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, Frag
 const APP_NAME    = "RP Card Vault";
 // The release. serve.js (VAULT_VERSION), package.json and the newest heading
 // in CHANGELOG.md say the same; test/release.test.js checks.
-const APP_VERSION = "1.10.4";
+const APP_VERSION = "1.12.0";
 
 const DB_NAME = "rpCardVault";
 const DB_VER  = 3;               // 2 added aiNotes; 3 added agentSessions
@@ -874,6 +874,7 @@ const DEFAULT_SETTINGS = {
   autoRescan: false,
   trashKey: "",                  // "rootId::dir" - where "move to trash" sends things
   privateFolders: [],            // "rootId::dir" keys whose cards never go to an AI (and their subfolders)
+  privateTrashed: [],            // record ids of cards trashed out of a private folder: still private while in the trash
   destinations: [],              // where Send to front end can put cards: see DEST_KINDS
   defaultDestination: "",        // the id that S and the Send button use
   backupBeforeSave: true,        // keep a timestamped copy before overwriting a card
@@ -2970,6 +2971,53 @@ function makePrivateTest(settings) {
 
 const AI_PRIVATE_MESSAGE = "This card is in a folder you keep private from the AI, so nothing from it is sent to a model.";
 
+/**
+ * Private folders that a scan of their folder no longer finds: renamed or
+ * moved outside the vault, and so, by path, private no more. Only folders
+ * whose root has been scanned count (a root that's offline keeps its last
+ * folder list), and a whole root kept private is never "missing".
+ * Returns [{ key, rootId, rootName, dir }].
+ */
+function missingPrivateFolders(privateFolders, roots) {
+  const out = [];
+  for (const key of privateFolders || []) {
+    const p = parseDirKey(key);
+    if (!p.dir) continue;
+    const root = (roots || []).find((r) => r.id === p.rootId);
+    if (!root || !root.lastScan || isImportRoot(root)) continue;
+    const want = p.dir.toLowerCase();
+    if ((root.dirs || []).some((d) => String(d).toLowerCase() === want)) continue;
+    out.push({ key, rootId: p.rootId, rootName: root.name, dir: p.dir });
+  }
+  return out;
+}
+
+/** The warning a missing private folder gets, in the app and in bulk-run confirmations. */
+function missingPrivateText(m) {
+  return "Private folder \"" + m.rootName + "/" + m.dir + "\" wasn't found. If you renamed or moved it, its cards are no longer private.";
+}
+
+/**
+ * Cards kept private in the trash: the record ids of cards trashed out of a
+ * private folder. A card moved there keeps its privacy until it leaves the
+ * trash. `moves` are [{ from: rec, to: { id, rootId, dir } }]; `isPrivate`
+ * and `inTrash` are (rootId, dir) tests. Returns the new list.
+ */
+function privateTrashAfterMoves(list, moves, isPrivate, inTrash) {
+  const kept = new Set(list || []);
+  for (const m of moves || []) {
+    const wasPrivate = isPrivate(m.from.rootId, m.from.dir) || kept.has(m.from.id);
+    kept.delete(m.from.id);
+    if (wasPrivate && inTrash(m.to.rootId, m.to.dir) && !isPrivate(m.to.rootId, m.to.dir)) kept.add(m.to.id);
+  }
+  return Array.from(kept);
+}
+
+/** How many moved cards the AI can now see that it couldn't before. */
+function nowVisibleToAi(moves, wasPrivate, isPrivateAfter) {
+  return (moves || []).filter((m) => wasPrivate(m.from) && !isPrivateAfter(m.to)).length;
+}
+
 /** (rootId, dir) → true when that folder is, or is inside, the trash. */
 function makeTrashTest(settings) {
   const trash = (settings && settings.trashKey) ? parseDirKey(settings.trashKey) : null;
@@ -4593,24 +4641,68 @@ function placeholdersLeft(text) {
 const PREV_BODY_SUFFIX = "\u0000before";
 function prevBodyKey(id) { return id + PREV_BODY_SUFFIX; }
 
-/** A card as named pieces of text, for comparing two versions of it: [{ key, label, text }]. */
+/**
+ * Some card data as text that two equal values always give alike: keys in
+ * order, at every depth, and numbers written as numbers ("0.5", 0.50 and 0.5
+ * are one). Front ends rewrite such data on every export without changing it.
+ */
+function cardDataText(v) {
+  const norm = (x) => {
+    if (Array.isArray(x)) return x.map(norm);
+    if (x && typeof x === "object") {
+      const o = {};
+      for (const k of Object.keys(x).sort()) o[k] = norm(x[k]);
+      return o;
+    }
+    if (typeof x === "string" && x.trim() !== "" && /^-?\d+(\.\d+)?$/.test(x.trim())) return Number(x.trim());
+    return x;
+  };
+  return v == null ? "" : JSON.stringify(norm(v), null, 1);
+}
+
+/** A card's Character's Note (extensions.depth_prompt) as text: the note, then where it goes. */
+function characterNoteText(ext) {
+  const d = ext && typeof ext === "object" ? ext.depth_prompt : null;
+  if (!d || typeof d !== "object" || !String(d.prompt || "").trim()) return "";
+  return String(d.prompt) + "\n(depth " + (d.depth == null ? "?" : d.depth) + (d.role ? ", role " + d.role : "") + ")";
+}
+
+/**
+ * A card as named pieces of text, for comparing two versions of it:
+ * [{ key, label, text, minor }]. "Other card data" is everything else in the
+ * card's extensions; front ends rewrite parts of it on every export, so it is
+ * minor: shown when it changes, never enough on its own to mark a card changed.
+ */
 function cardCompareParts(body) {
   const b = body || {};
+  const ext = b.extensions && typeof b.extensions === "object" ? b.extensions : {};
   const out = [{ key: "name", label: "Name", text: String(b.name || "") }];
   for (const f of CARD_FIELDS) out.push({ key: f.key, label: f.label, text: String(b[f.key] || "") });
+  out.push({ key: "character_note", label: "Character's Note", text: characterNoteText(ext) });
+  out.push({ key: "creator", label: "Creator", text: String(b.creator || "") });
+  out.push({ key: "character_version", label: "Version", text: String(b.character_version || "") });
+  out.push({ key: "nickname", label: "Nickname", text: String(b.nickname || "") });
   out.push({ key: "tags", label: "Tags", text: (b.tags || []).join(", ") });
   out.push({ key: "alternate_greetings", label: "Alternate greetings",
     text: (b.alternate_greetings || []).map((g, i) => "— greeting " + (i + 1) + " —\n" + g).join("\n\n") });
   out.push({ key: "lorebook", label: "Lorebook", text: agentLoreText(b.lorebook) });
+  const rest = {};
+  for (const k of Object.keys(ext)) if (k !== "depth_prompt") rest[k] = ext[k];
+  out.push({ key: "other", label: "Other card data", text: Object.keys(rest).length ? cardDataText(rest) : "", minor: true });
   return out;
 }
 
-/** What differs between two versions of a card: [{ key, label, before, after }]. */
+/** What differs between two versions of a card: [{ key, label, before, after, minor }]. */
 function cardChanges(before, after) {
   const a = cardCompareParts(before), b = cardCompareParts(after);
   const out = [];
-  for (let i = 0; i < a.length; i++) if (a[i].text !== b[i].text) out.push({ key: a[i].key, label: a[i].label, before: a[i].text, after: b[i].text });
+  for (let i = 0; i < a.length; i++) if (a[i].text !== b[i].text) out.push({ key: a[i].key, label: a[i].label, before: a[i].text, after: b[i].text, minor: !!a[i].minor });
   return out;
+}
+
+/** Whether changes are enough to mark a card changed outside the vault: one that isn't minor. */
+function marksChanged(changes) {
+  return (changes || []).some((c) => !c.minor);
 }
 
 /** A backup's time from its stamp ("20261107-090503"), as a number of milliseconds, or 0. */
@@ -6739,11 +6831,25 @@ function aiBulkSummary(stats) {
   if (n("failed")) parts.push(n("failed") + " failed");
   if (n("overCap")) parts.push(n("overCap") + " left over the bulk cap");
   if (s.stopped) parts.push("stopped early");
+  if (n("ms") > 0) {
+    const took = aiRunDuration(n("ms"));
+    parts.push(s.stopped ? "after " + took
+      : took + (n("sent") ? ", " + (n("ms") / 1000 / n("sent")).toFixed(1) + " s per card" : ""));
+  }
   if (n("tokensIn") || n("tokensOut")) {
     parts.push((s.tokensEstimated ? "about " : "") + fmtNum(n("tokensIn")) + " tokens in, " + fmtNum(n("tokensOut")) + " out" +
       (s.tokensEstimated ? " (some answers didn't report their use, so those are estimated)" : ""));
   }
   return parts.length ? parts.join(" · ") : "Nothing to do";
+}
+
+/** How long a run took, in words: "40 s", "12 min", "1 h 5 min". */
+function aiRunDuration(ms) {
+  const sec = Math.max(0, Math.round((Number(ms) || 0) / 1000));
+  if (sec < 60) return sec + " s";
+  const min = Math.round(sec / 60);
+  if (min < 60) return min + " min";
+  return Math.floor(min / 60) + " h" + (min % 60 ? " " + (min % 60) + " min" : "");
 }
 
 /**
@@ -8119,11 +8225,6 @@ function agentChangeSize(proposal) {
     chars += agentChangedChars(p.greetings.base.join(AGENT_GREETING_SEP), p.greetings.list.join(AGENT_GREETING_SEP));
   }
   return { fields, chars, major: fields > AGENT_MINOR.fields || chars > AGENT_MINOR.chars };
-}
-
-/** A whole card as the model reads it: fenced, nothing trimmed. */
-function agentCardBlock(rec, body, edit, fields) {
-  return agentCardBlockParts(rec, body, edit, fields).text;
 }
 
 /**
@@ -10332,6 +10433,54 @@ function archiveReadme(createdAt, encrypted) {
   ].join("\r\n");
 }
 
+/* ── What was sent (the log itself lives with vaultFetch, below) ── */
+
+/**
+ * One request as What was sent keeps it. `meta` is { for: what it was for (a
+ * prompt and its card, "chat title"…), host, defaultModel: the model the server
+ * uses when a request names none }. Returns null for a body that isn't JSON.
+ */
+function aiSentEntry(bodyText, meta, at) {
+  let req = null;
+  try { req = JSON.parse(bodyText); } catch (e) { return null; }
+  const m = meta || {};
+  const msgs = Array.isArray(req && req.messages) ? req.messages : [];
+  const agent = !!(req.tools || msgs.some((x) => x && (x.role === "tool" || x.tool_calls)));
+  const named = typeof req.model === "string" && req.model.trim() ? req.model.trim() : "";
+  return {
+    at: at || Date.now(), source: agent ? "Agent chat" : "Card action",
+    for: String(m.for || ""), host: String(m.host || ""),
+    model: named || String(m.defaultModel || ""), serverDefault: !named,
+    chars: bodyText.length,
+    tools: (Array.isArray(req.tools) ? req.tools : []).map((t) => {
+      const f = (t && t.function) || t || {};
+      return { name: String(f.name || "?"), description: String(f.description || "") };
+    }),
+    messages: msgs.map((x) => ({
+      role: x.role,
+      text: Array.isArray(x.content)
+        ? x.content.map((p) => (p.type === "text" ? p.text : "[photo]")).join("\n")
+        : String(x.content == null ? "" : x.content) + (x.tool_calls ? "\n[tool calls: " + x.tool_calls.map((c) => c.function && c.function.name).join(", ") + "]" : ""),
+    })),
+  };
+}
+
+/** An entry's header after its time: what it was for, the model and host, its size and tools. */
+function aiSentHeader(e) {
+  const parts = [e.source];
+  if (e.for) parts.push(e.for);
+  parts.push(e.serverDefault ? (e.model ? e.model + " (the server's default)" : "the server's default model") : e.model);
+  if (e.host) parts.push(e.host);
+  parts.push("~" + fmtNum(Math.ceil(e.chars / 4)) + "t");
+  if (e.tools && e.tools.length) parts.push(e.tools.length + " tool" + (e.tools.length === 1 ? "" : "s") + " sent");
+  return parts.join(" · ");
+}
+
+/** The line saying older requests are no longer kept, or "" while all are. */
+function aiSentShowing(shown, total) {
+  return total > shown ? "Showing the latest " + fmtNum(shown) + " of " + fmtNum(total) + " requests this session; older ones aren't kept." : "";
+}
+
 /*__PURE_JS_END__*/
 
 // Errors the page itself hits after it has started (before then, the
@@ -10362,22 +10511,14 @@ if (typeof window !== "undefined") {
 const AI_SENT_LOG = [];
 const AI_SENT_MAX = 50;
 const aiSentListeners = new Set();
+let AI_SENT_TOTAL = 0;                          // every request this session, including those no longer kept
+let AI_SENT_RELAY = { host: "", model: "" };    // the local server's endpoint and its model, set by the App
 
-function recordAiSent(bodyText) {
-  let req = null;
-  try { req = JSON.parse(bodyText); } catch (e) { return; }
-  const msgs = Array.isArray(req && req.messages) ? req.messages : [];
-  const agent = !!(req.tools || msgs.some((m) => m && (m.role === "tool" || m.tool_calls)));
-  AI_SENT_LOG.unshift({
-    at: Date.now(), source: agent ? "Agent chat" : "Card action",
-    chars: bodyText.length, tools: Array.isArray(req.tools) ? req.tools.length : 0,
-    messages: msgs.map((m) => ({
-      role: m.role,
-      text: Array.isArray(m.content)
-        ? m.content.map((p) => (p.type === "text" ? p.text : "[photo]")).join("\n")
-        : String(m.content == null ? "" : m.content) + (m.tool_calls ? "\n[tool calls: " + m.tool_calls.map((c) => c.function && c.function.name).join(", ") + "]" : ""),
-    })),
-  });
+function recordAiSent(bodyText, what) {
+  const e = aiSentEntry(bodyText, { for: what, host: AI_SENT_RELAY.host, defaultModel: AI_SENT_RELAY.model });
+  if (!e) return;
+  AI_SENT_TOTAL++;
+  AI_SENT_LOG.unshift(e);
   AI_SENT_LOG.length = Math.min(AI_SENT_LOG.length, AI_SENT_MAX);
   notifyAll(aiSentListeners);
 }
@@ -10387,7 +10528,8 @@ const SERVER_HANDLED_CODES = ["tools_unsupported", "images_unsupported"];
 function vaultFetch(path, opts) {
   const o = Object.assign({ cache: "no-store" }, opts || {});
   o.headers = Object.assign({ "X-Vault": "1" }, o.headers || {});
-  if (path === "/__vault/ai/chat" && typeof o.body === "string") recordAiSent(o.body);
+  if (path === "/__vault/ai/chat" && typeof o.body === "string") recordAiSent(o.body, o.aiFor);
+  delete o.aiFor;
   // The browser's own words for a server that has gone ("Failed to fetch")
   // don't say what to do. A cancel (AbortError) passes through untouched.
   const what = (o.method || "GET").toUpperCase() + " " + path;
@@ -12294,6 +12436,26 @@ function WorkspaceModal({ onClose, onToast, initialPath }) {
  * loop and tools, handed the workspace, the vault (read-only), the model via
  * the relay, and your approval.
  */
+/** The lasting warning for a private folder a scan no longer finds, with its two choices. */
+function MissingPrivateFolder({ item, root, privateFolders, onReplace }) {
+  const [pick, setPick] = useState("");
+  const isKey = (d) => (privateFolders || []).indexOf(dirKey(item.rootId, d)) >= 0;
+  const options = ((root && root.dirs) || []).filter((d) => !isKey(d));
+  return (
+    <div className="private-missing" role="alert" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", padding: "7px 12px",
+      background: acRgba("warm", 0.12), borderBottom: "1px solid var(--border-subtle)", fontSize: 12, color: "var(--text-primary)" }}>
+      <span style={{ flex: "1 1 260px" }}>⚠ {missingPrivateText(item)}</span>
+      <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label="The folder it became"
+        style={{ fontSize: 11.5, padding: "3px 6px", background: "var(--bg-input)", color: "var(--text-primary)", border: "1px solid var(--border-subtle)", borderRadius: 4 }}>
+        <option value="">Its new folder…</option>
+        {options.map((d) => <option key={d} value={d}>{item.rootName + "/" + d}</option>)}
+      </select>
+      <SmallBtn color="warm" disabled={!pick} onClick={() => onReplace(item.key, dirKey(item.rootId, pick))}>Mark the new folder private</SmallBtn>
+      <SmallBtn color="muted" onClick={() => onReplace(item.key, "")}>Forget it</SmallBtn>
+    </div>
+  );
+}
+
 function AgentPanel({ ai, relay, agent, onSaveAgent, records, editsMap, tagIndex, sortKey, shuffleSeed, onOpenAiSettings, onToast, onPatchEdit, onPatchMany, onOpenCard, roots, privateFolders, onCardFiles, dupes, onSimilar }) {
   const [sessions, setSessions] = useState([]);
   const [sess, setSess] = useState(() => newAgentSession(uid(), Date.now()));
@@ -12504,7 +12666,7 @@ function AgentPanel({ ai, relay, agent, onSaveAgent, records, editsMap, tagIndex
       setStatus("Waiting for the model…");
       setLive(aiEmptyStream());
       const r = await vaultFetch("/__vault/ai/chat", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(req), signal,
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(req), signal, aiFor: "your message",
       });
       if (!r.ok) {
         const d = await r.json().catch(() => ({}));
@@ -12597,6 +12759,7 @@ function AgentPanel({ ai, relay, agent, onSaveAgent, records, editsMap, tagIndex
       const r = await vaultFetch("/__vault/ai/chat", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messages, temperature: 0.3, maxTokens: Math.min(L.ai.maxTokens, 1500), timeoutMs: L.ai.timeoutMs }),
+        aiFor: "the chat's title",
       });
       if (!r.ok) return;
       const acc = await readAgentStream(r);
@@ -12690,6 +12853,7 @@ function AgentPanel({ ai, relay, agent, onSaveAgent, records, editsMap, tagIndex
       const r = await vaultFetch("/__vault/ai/chat", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(withAgentModel({ messages, temperature: 0.3, maxTokens: L.ai.maxTokens, timeoutMs: L.ai.timeoutMs }, L.ai)),
+        aiFor: "condensing the chat",
       });
       if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.error || "HTTP " + r.status); }
       const acc = await readAgentStream(r);
@@ -16256,11 +16420,22 @@ function AiSentLog() {
       {open ? (
         <div style={{ marginTop: 8, maxHeight: 360, overflow: "auto", border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-sm)", padding: 8 }}>
           {AI_SENT_LOG.length ? null : <div style={{ fontSize: 11, color: "var(--text-muted)" }}>Nothing yet. Each request to the AI shows up here, word for word.</div>}
+          {aiSentShowing(AI_SENT_LOG.length, AI_SENT_TOTAL) ? <div className="ai-sent-showing" style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>{aiSentShowing(AI_SENT_LOG.length, AI_SENT_TOTAL)}</div> : null}
           {AI_SENT_LOG.map((e, i) => (
             <details key={e.at + ":" + i} className="ai-sent-entry" style={{ marginBottom: 6 }}>
               <summary style={{ cursor: "pointer", fontSize: 11, color: "var(--text-secondary)" }}>
-                {new Date(e.at).toLocaleTimeString()} · {e.source} · ~{fmtNum(Math.ceil(e.chars / 4))}t{e.tools ? " · " + e.tools + " tools described" : ""}
+                {new Date(e.at).toLocaleTimeString()} · {aiSentHeader(e)}
               </summary>
+              {e.tools.length ? (
+                <details className="ai-sent-tools" style={{ margin: "6px 0 0 12px" }}>
+                  <summary style={{ cursor: "pointer", fontSize: 10.5, color: "var(--text-muted)" }}>Tools sent: {e.tools.map((x) => x.name).join(", ")}</summary>
+                  {e.tools.map((x, j) => (
+                    <div key={j} style={{ fontSize: 10.5, margin: "4px 0 0 12px", color: "var(--text-secondary)" }}>
+                      <span style={{ fontFamily: "'JetBrains Mono', monospace", color: "var(--accent-cyan)" }}>{x.name}</span> {x.description}
+                    </div>
+                  ))}
+                </details>
+              ) : null}
               {e.messages.map((m, j) => (
                 <div key={j} style={{ margin: "6px 0 0 12px" }}>
                   <div style={{ fontSize: 10, color: "var(--accent-cyan)", fontFamily: "'JetBrains Mono', monospace" }}>{m.role}</div>
@@ -17612,6 +17787,7 @@ function App() {
   const records = useMemo(() => {
     const inTrash = makeTrashTest(settings);
     const isPrivate = makePrivateTest(settings);
+    const keptPrivate = new Set(settings.privateTrashed || []);
     return cards.map((c) => {
       const e = editsMap.get(c.fp);
       const tags = effectiveTags(c, e);
@@ -17630,13 +17806,14 @@ function App() {
         edited: isEdited(e),
         aiPending: proposalCount(e && e.aiProposal) > 0,
         inTrash: inTrash(c.rootId, c.dir),
-        aiPrivate: isPrivate(c.rootId, c.dir),
+        // A card trashed out of a private folder stays private until it leaves the trash.
+        aiPrivate: isPrivate(c.rootId, c.dir) || (keptPrivate.has(c.id) && inTrash(c.rootId, c.dir)),
         sentState: sendDest ? destinationStatus(c, e, sendDest, sendDestIndex).state : "",
       });
       r.search = searchBlobFor(r);
       return r;
     });
-  }, [cards, editsMap, settings.trashKey, settings.privateFolders, sendDest, sendDestIndex]);
+  }, [cards, editsMap, settings.trashKey, settings.privateFolders, settings.privateTrashed, sendDest, sendDestIndex]);
 
   const recById = useMemo(() => {
     const m = new Map();
@@ -18309,7 +18486,8 @@ function App() {
           // Changed twice before you looked: compared with what you last saw.
           const was = (prev.changedOutside && await dbGet(STORE_BODIES, prevBodyKey(r.id))) || await dbGet(STORE_BODIES, r.id);
           const changes = was ? cardChanges(was, bodyOf.get(r.id)) : [];
-          if (!changes.length) { await dbDel(STORE_BODIES, prevBodyKey(r.id)); continue; }
+          // "Other card data" alone doesn't mark a card: front ends rewrite it on every export.
+          if (!marksChanged(changes)) { await dbDel(STORE_BODIES, prevBodyKey(r.id)); continue; }
           res.records[i] = Object.assign({}, r, { changedOutside: { at: Date.now(), fields: changes.map((c) => c.label) } });
           await dbPut(STORE_BODIES, was, prevBodyKey(r.id));
         }
@@ -18931,6 +19109,14 @@ function App() {
     } catch (e) { showToast("Couldn't create folder: " + e.message, "red"); }
   }, [roots, showToast]);
 
+  // Private folders a scan no longer finds (renamed or moved outside the vault): warned about until you choose.
+  const missingPrivate = useMemo(() => missingPrivateFolders(settings.privateFolders, roots), [settings.privateFolders, roots]);
+  const replacePrivate = useCallback((oldKey, newKey) => {
+    const list = (settings.privateFolders || []).filter((k) => k !== oldKey);
+    if (newKey && list.indexOf(newKey) < 0) list.push(newKey);
+    patchSettings({ privateFolders: list });
+  }, [settings.privateFolders, patchSettings]);
+
   const moveCards = useCallback(async (ids, destRoot, destDir, opts) => {
     opts = opts || {};
     const recs = ids.map((id) => recById.get(id)).filter(Boolean);
@@ -18954,6 +19140,7 @@ function App() {
     let moved = 0, skipped = 0, failed = 0;
     const errs = [];
     const touched = new Set([destRoot.id]);
+    const moves = [];   // { from: rec, to: { id, rootId, dir } }, for keeping trashed private cards private
     for (let i = 0; i < movable.length; i++) {
       const rec = movable[i];
       const srcRoot = roots.find((x) => x.id === rec.rootId);
@@ -18961,26 +19148,37 @@ function App() {
       try {
         const res = await moveCardTo(rec, srcRoot, destRoot, destDir);
         if (res.skipped) skipped++; else moved++;
+        if (!res.skipped) moves.push({ from: rec, to: { id: destRoot.id + ":" + (res.dir ? res.dir + "/" : "") + res.name, rootId: destRoot.id, dir: res.dir || "" } });
         // The card keeps its short id at its new path.
         if (!res.skipped && rec.sid) sidHintsRef.current[destRoot.id + ":" + (res.dir ? res.dir + "/" : "") + res.name] = rec.sid;
         touched.add(srcRoot.id);
       } catch (e) { failed++; if (errs.length < 3) errs.push(rec.file + ": " + e.message); }
     }
     setScan(SCAN_IDLE);
+    // A card trashed out of a private folder stays private; one moved out of
+    // private keeping (to a folder that isn't private) is visible to the AI now, and the notice says so.
+    const isPrivateNow = makePrivateTest(settings), inTrashNow = makeTrashTest(settings);
+    const keptBefore = settings.privateTrashed || [];
+    const keptAfter = privateTrashAfterMoves(keptBefore, moves, isPrivateNow, inTrashNow);
+    if (keptAfter.length !== keptBefore.length || keptAfter.some((id) => keptBefore.indexOf(id) < 0)) patchSettings({ privateTrashed: keptAfter });
+    const visible = nowVisibleToAi(moves, (from) => !!from.aiPrivate,
+      (to) => isPrivateNow(to.rootId, to.dir) || keptAfter.indexOf(to.id) >= 0);
+    const visibleText = visible ? fmtNum(visible) + " card" + (visible === 1 ? " is" : "s are") + " no longer in a private folder: now visible to the AI" : "";
     if (!opts.silent) {
       const verb = (opts.verb === "trashed") ? " sent to " : " moved to ";
       showToast(
         moved + verb + label +
         (skipped ? ", " + skipped + " already there" : "") +
         (failed ? ", " + failed + " failed — " + errs.join(" | ") : "") +
-        (locked.length ? ". " + lockedText : ""),
-        failed ? "red" : locked.length ? "warm" : "green"
+        (locked.length ? ". " + lockedText : "") +
+        (visibleText ? ". " + visibleText : ""),
+        failed ? "red" : (locked.length || visible) ? "warm" : "green"
       );
       setSelection(new Set());
-    }
+    } else if (visibleText) showToast(visibleText, "warm");
     runScanRef.current(Array.from(touched), false, { quiet: true });
     return { moved, skipped, failed, label, errs };
-  }, [recById, roots, showToast, folderRoles]);
+  }, [recById, roots, showToast, folderRoles, settings, patchSettings]);
 
   /* ---- cards that read alike ---- */
   const [similar, setSimilar] = useState(null);   // { groups, compared, at } once looked for
@@ -19325,6 +19523,13 @@ function App() {
     });
   }, []);
 
+  // What was sent names the host and the server's default model of each request.
+  useEffect(() => {
+    let host = "";
+    try { host = aiRelay.baseUrl ? new URL(aiRelay.baseUrl).host : ""; } catch (e) { host = ""; }
+    AI_SENT_RELAY = { host, model: aiRelay.model || "" };
+  }, [aiRelay.baseUrl, aiRelay.model]);
+
   const applyAiRelay = useCallback((d) => {
     setAiRelay({
       available: true, needsUpgrade: false,
@@ -19472,6 +19677,7 @@ function App() {
     const r = await vaultFetch("/__vault/ai/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      aiFor: ((aiActionDef(kind, settingsNow) || {}).label || kind) + " · " + (rec.name || rec.file || "a card"),
       body: JSON.stringify({
         messages: [{ role: "system", content: req.system }, { role: "user", content: req.user }],
         temperature: settingsNow.temperature,
@@ -19606,7 +19812,10 @@ function App() {
       planItems.push({ state: "send", in: q.estimate.in, out: q.estimate.out });
     }
     const plan = aiBulkPlan(planItems, cap);
+    // A private folder renamed or moved outside the vault is private no more: said again here, before anything is sent.
+    const lostPrivate = missingPrivateFolders(settings.privateFolders, roots).map(missingPrivateText);
     if (!window.confirm(
+      (lostPrivate.length ? "⚠ " + lostPrivate.join("\n⚠ ") + "\n\n" : "") +
       (isTags ? "Suggest tags for " : "Run \"" + action.label + "\" on ") + recs.length + " cards?\n\n" +
       aiBulkPlanText(plan, model) + "\n" +
       "Token counts are estimates (about one token per " + AI_CHARS_PER_TOKEN + " characters); the most out is Max tokens out for each card.\n\n" +
@@ -19618,6 +19827,7 @@ function App() {
       tokensIn: 0, tokensOut: 0, tokensEstimated: false };
     const errs = [];
     let sent = 0, streak = 0;
+    const startedAt = Date.now();
     stopRef.current = { stop: false };
     for (let i = 0; i < recs.length; i++) {
       // As it is when its turn comes: saving it meanwhile gives it a new fingerprint.
@@ -19676,11 +19886,14 @@ function App() {
       }
     }
     setScan(SCAN_IDLE);
+    // How long it took, and per request sent: the run times that tell whether sending several at once would pay.
+    stats.ms = Date.now() - startedAt;
+    stats.sent = sent;
     await logOp(isTags ? "aiBulkTags" : "aiBulkRun", Object.assign({ count: recs.length, model, action: action.label }, stats));
     const summary = aiBulkSummary(stats);
     showToast("✦ " + action.label + ": " + summary + (errs.length ? " — " + errs.join(" | ") : ""),
       stats.failed ? "warm" : "green");
-  }, [scan.running, aiSettings, aiRelay, recById, tagIndex, runAi, showToast]);
+  }, [scan.running, aiSettings, aiRelay, recById, tagIndex, runAi, showToast, settings.privateFolders, roots]);
 
   const bulkAiTags = useCallback((ids) => bulkAiRun(ids, "tags"), [bulkAiRun]);
 
@@ -20513,6 +20726,10 @@ function App() {
               ) : null} />
 
             <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
+              {missingPrivate.map((m) => (
+                <MissingPrivateFolder key={m.key} item={m} root={roots.find((r) => r.id === m.rootId)}
+                  privateFolders={settings.privateFolders} onReplace={replacePrivate} />
+              ))}
               {/* toolbar */}
               <div style={{
                 display: "flex", alignItems: "center", gap: 8, padding: "7px 12px", flexShrink: 0,
