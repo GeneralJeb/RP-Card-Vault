@@ -8,6 +8,14 @@ and chats live in the browser and in your card folders, not in these files).
 The ones that matter are `RP_Card_Vault.html`, `serve.js` and the `lib` folder.
 If you skipped several releases, read every section down to the one you had.
 
+## 1.10.5
+
+- **The README's links work in the download.** The release zip's README.md
+  linked to the guide for running from a USB drive or a computer you don't
+  trust (`docs/portable.md`), to the development notes and to
+  CONTRIBUTING.md, none of which were in the zip. The portable guide now
+  comes with it, and the two links for developers go to the project page.
+
 ## 1.10.2
 
 - **A card's ✦ AI tab no longer says the alternate greetings are never sent when they are.** Since 1.8.4 a prompt can read the alternate greetings: a built-in prompt through **Reads**, or one of your own through its **Alternate greetings** option. The tab's note on what goes to the model then listed them under **Sent**, and in the next breath still said "Lorebooks and alternate greetings are counted, never sent." Now, for a prompt that reads them, it says only that lorebooks are counted and never sent. For a prompt that doesn't, it says the same as before.
