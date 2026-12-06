@@ -145,6 +145,11 @@ t.ok(/awk -v v="## \$VERSION"/.test(relYml) && /--notes-file notes\.md/.test(rel
   t.ok(launchers.every((f) => listed.indexOf(f) >= 0) && listed.indexOf("HOW TO RUN.txt") >= 0, "and every launcher, with HOW TO RUN.txt",
     launchers.filter((f) => listed.indexOf(f) < 0));
   t.ok(!listed.some((f) => /^(test|\.github|package(-lock)?\.json|node_modules|docs)$/.test(f)), "but none of the developer files");
+  // README.md is read inside the zip too: every link in it to a file of ours must be one the zip has.
+  const shipped = listed.concat(/cp docs\/portable\.md "\$DIR\/docs\/"/.test(relYml) ? ["docs/portable.md"] : []);
+  const readmeLinks = [...read("README.md").matchAll(/\]\(([^)#\s]+)/g)].map((m) => decodeURIComponent(m[1])).filter((l) => !/^[a-z]+:/i.test(l));
+  t.ok(readmeLinks.length > 3 && readmeLinks.every((l) => shipped.indexOf(l) >= 0),
+    "every file README.md links to is in the release zip (" + readmeLinks.join(", ") + ")", readmeLinks.filter((l) => shipped.indexOf(l) < 0));
   t.ok(/zip -qr "\$DIR\.zip" "\$DIR"/.test(relYml) && /--notes-file notes\.md "\$DIR\.zip"/.test(relYml), "and it's attached to the release");
 
   // Without Node, the launcher serves a copy of the app's files: the same list.
