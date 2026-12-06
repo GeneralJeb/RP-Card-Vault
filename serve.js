@@ -1644,6 +1644,19 @@ function browserCommands(platform, url, ask, has) {
   return LINUX_BROWSERS.filter(has).map((b) => ({ cmd: b, args: [url], stays: true })).concat([usual]);
 }
 
+/**
+ * Whether an answer to GET /__vault/status came from a vault server. Every
+ * serve.js has answered it with a build number and a destinations list;
+ * another program on the port may answer JSON too (an API's 404, say),
+ * and that mustn't be taken for the vault.
+ */
+function isVaultStatus(statusCode, body) {
+  if (statusCode !== 200) return false;
+  let j;
+  try { j = JSON.parse(body); } catch (e) { return false; }
+  return !!j && typeof j === "object" && j.build !== undefined && Array.isArray(j.destinations);
+}
+
 /** Is the thing already on our port our own vault server? */
 function probeExisting() {
   return new Promise((resolve) => {
@@ -1652,10 +1665,7 @@ function probeExisting() {
       (res) => {
         let body = "";
         res.on("data", (c) => (body += c));
-        res.on("end", () => {
-          try { JSON.parse(body); resolve(true); }
-          catch (e) { resolve(false); }
-        });
+        res.on("end", () => resolve(isVaultStatus(res.statusCode, body)));
       }
     );
     req.on("error", () => resolve(false));
@@ -1694,7 +1704,7 @@ if (require.main !== module) {
     readChoice, sseParser, addToolPiece, toolCallIds, vaultGuard, numIn, AI_LIMITS, AI_UA, isLoopbackUrl, isOpenRouter,
     cleanMessages, cleanTools, saysToolsUnsupported, saysImagesUnsupported, WS_STARTER, cookiesOf, mergeCookies,
     RELAY_BUILD, VAULT_VERSION, NODE_MIN, nodeTooOld, STATIC_FILES, errorText,
-    browserCommands, macDefaultBrowser, isChromiumDesktopEntry, wsExt, cleanModelName,
+    browserCommands, macDefaultBrowser, isChromiumDesktopEntry, wsExt, cleanModelName, isVaultStatus,
   };
   return;
 }
