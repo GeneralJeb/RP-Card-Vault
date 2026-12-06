@@ -10075,14 +10075,22 @@ function aesCtrLE(k, data) {
   return out;
 }
 
-/** WinZip AES-256 keys from a password and a file's salt: PBKDF2-SHA1, 1000 rounds. */
-async function winzipAesKeys(password, salt) {
+/**
+ * WinZip AES keys from a password and a file's salt: PBKDF2-SHA1, 1000 rounds.
+ * `strength` is WinZip's 1, 2 or 3: AES-128, -192 or -256 (the vault writes 3;
+ * other zip tools may use the others). The key is 16, 24 or 32 bytes.
+ */
+async function winzipAesKeys(password, salt, strength) {
+  const n = winzipAesKeyBytes(strength);
   const subtle = crypto.subtle;
   const base = await subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = new Uint8Array(await subtle.deriveBits({ name: "PBKDF2", hash: "SHA-1", salt, iterations: 1000 }, base, 66 * 8));
-  const mac = await subtle.importKey("raw", bits.slice(32, 64), { name: "HMAC", hash: "SHA-1" }, false, ["sign"]);
-  return { aes: aesExpandKey(bits.slice(0, 32)), mac, verifier: bits.slice(64, 66) };
+  const bits = new Uint8Array(await subtle.deriveBits({ name: "PBKDF2", hash: "SHA-1", salt, iterations: 1000 }, base, (2 * n + 2) * 8));
+  const mac = await subtle.importKey("raw", bits.slice(n, 2 * n), { name: "HMAC", hash: "SHA-1" }, false, ["sign"]);
+  return { aes: aesExpandKey(bits.slice(0, n)), mac, verifier: bits.slice(2 * n, 2 * n + 2) };
 }
+
+/** The key's length in bytes for WinZip AES strength 1, 2 or 3 (the salt is half that). */
+function winzipAesKeyBytes(strength) { return 8 + 8 * (strength === 1 || strength === 2 ? strength : 3); }
 
 function joinBytes(list) {
   let n = 0;
@@ -10097,17 +10105,18 @@ function joinBytes(list) {
 async function winzipAesEncrypt(password, data) {
   // A new salt for every file: the same key twice would reuse the keystream.
   const salt = crypto.getRandomValues(new Uint8Array(16));
-  const k = await winzipAesKeys(password, salt);
+  const k = await winzipAesKeys(password, salt, 3);
   const enc = aesCtrLE(k.aes, data);
   const tag = new Uint8Array(await crypto.subtle.sign("HMAC", k.mac, enc)).subarray(0, 10);
   return joinBytes([salt, k.verifier, enc, tag]);
 }
 
-async function winzipAesDecrypt(password, raw) {
-  if (raw.length < 28) throw archiveError("damaged", "an encrypted file in it is cut short");
-  const k = await winzipAesKeys(password, raw.subarray(0, 16));
-  if (k.verifier[0] !== raw[16] || k.verifier[1] !== raw[17]) throw archiveError("password", "wrong password");
-  const enc = raw.subarray(18, raw.length - 10), tag = raw.subarray(raw.length - 10);
+async function winzipAesDecrypt(password, raw, strength) {
+  const saltLen = winzipAesKeyBytes(strength) / 2;
+  if (raw.length < saltLen + 12) throw archiveError("damaged", "an encrypted file in it is cut short");
+  const k = await winzipAesKeys(password, raw.subarray(0, saltLen), strength);
+  if (k.verifier[0] !== raw[saltLen] || k.verifier[1] !== raw[saltLen + 1]) throw archiveError("password", "wrong password");
+  const enc = raw.subarray(saltLen + 2, raw.length - 10), tag = raw.subarray(raw.length - 10);
   const want = new Uint8Array(await crypto.subtle.sign("HMAC", k.mac, enc));
   for (let i = 0; i < 10; i++) if (want[i] !== tag[i]) throw archiveError("password", "wrong password, or the archive is damaged");
   return aesCtrLE(k.aes, enc);
@@ -10306,7 +10315,7 @@ async function readZipEntry(read, size, e, password) {
     if (!e.aes || e.method !== 99) throw archiveError("unsupported", e.name + " uses an encryption the vault can't open (only AES)");
     if (e.aes.strength < 1 || e.aes.strength > 3) throw archiveError("unsupported", e.name + " has an unknown AES strength");
     if (!password) throw archiveError("password", "This archive has a password");
-    body = await winzipAesDecrypt(password, body);
+    body = await winzipAesDecrypt(password, body, e.aes.strength);
     method = e.aes.method;
   }
   let data;
