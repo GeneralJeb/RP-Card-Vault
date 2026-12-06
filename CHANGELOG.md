@@ -8,6 +8,53 @@ and chats live in the browser and in your card folders, not in these files).
 The ones that matter are `RP_Card_Vault.html`, `serve.js` and the `lib` folder.
 If you skipped several releases, read every section down to the one you had.
 
+## 1.12.0
+
+- **Private folders stay private when they move.** Rename or move a private
+  folder outside the vault and the next scan used to drop its privacy without a
+  word. Now a warning stays above the card list, naming the folder, with
+  **Mark the new folder private** (pick the folder it became) and **Forget it**.
+  A bulk AI run repeats the warning before anything is sent.
+- **Trashed private cards stay private.** A card moved from a private folder to
+  the trash is still kept from the AI until it leaves the trash.
+- **Moving cards out of a private folder says so.** When a move makes cards
+  visible to the AI, the toast tells you how many.
+## 1.11.0
+
+- **A card changed in your front end shows changes to its Character's Note, creator, version and nickname.** The vault compared two versions of a card only on its name, its main fields, tags, alternate greetings and lorebook. So when a front end changed only a card's Character's Note (the note that goes into the prompt every turn), its creator, its version or its nickname, the card got no ✎ changed-outside mark, and **Replace with another file** said the card "reads the same as this one does now", right before overwriting it. Those four are now compared, shown and marked like the other fields. Anything else a front end keeps in a card's extensions shows as **Other card data** when it changes. It never sets the ✎ mark by itself, since some front ends rewrite their own settings on every export. Values are compared without regard to key order, or to a number written as text, so a rewrite that changes nothing isn't shown.
+- **What was sent says which model and host got each request, and what it was for.** Each entry under **✦ AI → What was sent this session** now names the prompt and card it was for (or your message, the chat's title, condensing the chat), the model, and the host. A request that names no model says the server's default applied, and which model that is, so the card prompts' model and the agent chat's own can be told apart. An agent request lists the tools sent with it, with their descriptions a click away. Once more than 50 requests have gone out, it says it's showing the latest 50 of how many, since older ones aren't kept.
+- **A bulk AI run says how long it took.** Its summary and its entry in the vault's log now give the run's time and the seconds per card sent ("38 min, 11.4 s per card"), or how long it ran before it stopped.
+- **For the project's tests:** the Mac test run now keeps the browser test's screenshot when it fails, as the others do, and each browser-test step prints how long it took. An unused function was removed from the page. Nothing changes for you.
+
+## 1.10.2
+
+- **A card's ✦ AI tab no longer says the alternate greetings are never sent when they are.** Since 1.8.4 a prompt can read the alternate greetings: a built-in prompt through **Reads**, or one of your own through its **Alternate greetings** option. The tab's note on what goes to the model then listed them under **Sent**, and in the next breath still said "Lorebooks and alternate greetings are counted, never sent." Now, for a prompt that reads them, it says only that lorebooks are counted and never sent. For a prompt that doesn't, it says the same as before.
+## 1.10.1
+
+- **Tag and flag counts match the cards you can see.** Trashed cards are kept out of the grid until you turn on **Show trash** or open the trash folder, but the sidebar's tag and flag counts still counted them. A tag on four cards, one of them in the trash, said 4, and clicking it brought up 3. The counts now leave trashed cards out while they're hidden, and count them again once they're on show.
+
+## 1.10.0
+
+- **A bulk AI run says what it will cost before it starts, and what it cost after.** Running a prompt on many cards (**✦ Suggest tags**, or another prompt on a selection) used to ask only "One request per card to <model>, at most <cap> this run". One prompt over a library of thousands is millions of tokens, and nothing added that up. Now the run works out each card as it would send it, up to the run's cap, before it asks, and the confirmation says:
+  - how many cards will really be sent, and about how many tokens go in, with the most that can come back out;
+  - how many are skipped because they already have a current answer;
+  - how many are in folders you keep private from the AI, and so are never sent;
+  - how many can't be sent (no cached text, or too big for the model);
+  - how many could still be waiting after this run, over its cap.
+
+  When the run ends, its summary adds the tokens it used, as the endpoint reported them. Where an endpoint doesn't report them, they're estimated, and the summary says so. Token counts before the run are estimates, so they say "about".
+## 1.9.0
+
+- **Photos sent to the agent chat no longer carry hidden data.** A photo you attached to the agent chat was sent as it was when it was a PNG, JPEG or WebP small enough not to need shrinking, and also whenever shrinking it failed. A character card is a PNG of just that kind, with its whole card inside as text. So dropping a card into the chat sent all of it to the model, even a card from a folder you keep private from the AI, and **What was sent** showed only "[photo]". A phone photo's EXIF (where it was taken, the camera) went along too. Now every photo is cleaned before it's attached:
+  - A PNG that needs no shrinking keeps its picture exactly, with every text chunk (card text included) and its EXIF taken out.
+  - Anything else, a JPEG, a WebP or a big PNG, is drawn afresh, which carries none of the original's hidden data. It's made smaller when it's over 1600 px on its long side, as before.
+  - A photo that can't be cleaned isn't attached, and the notice says why. It's never sent as it was.
+
+  Pointing at a photo above the message box says "hidden data removed".
+## 1.8.9
+
+- **Renaming from a pattern keeps a card's name whole.** **Rename card files** tidies what a pattern adds when a value is missing: no " v" for a card without a version, no "()" for one without a creator. That tidying also ran over the card's own name, so a card called *Alien v Predator* or *Kramer v Kramer* lost its "v" and was named *Alien Predator* or *Kramer Kramer*. Now only what the pattern adds is tidied, and the card's name, creator and other values come through as they are.
+
 ## 1.8.8
 
 - **Ingest no longer skips a big card's new version as a copy of the filed one.** To tell whether an incoming card is already filed, Ingest compares a signature of each file. For a file over 320 KB, that signature covers only its start and its end. So a large card edited to the same size, a typo fixed in its personality say, had the same signature as the filed one: Ingest called it an **Exact duplicate**, "Byte-identical copy already filed", and with **Skip exact duplicates** on (as it is at first) left it out. Now, before a file that big is called an exact duplicate, it is compared with the filed one byte for byte. One that differs is planned like any other card, and filed. Smaller files were never affected, because their signature covers every byte.

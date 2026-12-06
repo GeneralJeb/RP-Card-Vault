@@ -67,8 +67,8 @@ Other setups will probably work; these are the ones that have been checked.
 - [Portable use](docs/portable.md): running from a USB drive, and on computers you don't trust
 - [`SECURITY.md`](SECURITY.md): how the vault protects your cards and keys
 - [`CHANGELOG.md`](CHANGELOG.md): what changed in each release
-- [Development](docs/development.md): tests, branches and releases
-- [`CONTRIBUTING.md`](CONTRIBUTING.md): reporting problems, suggesting changes, and what to expect from a hobby project
+- [Development](https://github.com/GeneralJeb/RP-Card-Vault/blob/main/docs/development.md): tests, branches and releases
+- [`CONTRIBUTING.md`](https://github.com/GeneralJeb/RP-Card-Vault/blob/main/CONTRIBUTING.md): reporting problems, suggesting changes, and what to expect from a hobby project
 
 ## Thanks
 

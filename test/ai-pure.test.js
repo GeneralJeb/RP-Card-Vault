@@ -22,7 +22,7 @@ const { mod: V } = loadPureRegion([
   "aiNoteId", "makeAiNote", "pickAiNote", "aiHash",
   "emptyProposal", "proposalOf", "proposalCount", "mergeProposal", "proposalWithout",
   "proposalAcceptPatch", "proposalFieldIsStale", "AI_PROPOSAL_KINDS", "AI_TIGHTEN_FIELDS",
-  "aiBulkSummary", "effectiveField", "effectiveTags", "vaultTagsOf", "flagsOf", "flagDef", "addFlagEntries", "flagGroups", "isLoopbackAddress", "aiAddressWarning", "aiRoomChars", "aiFitWarning", "normalizeAiBase", "originOfUrl",
+  "aiBulkSummary", "aiSentEntry", "aiSentHeader", "aiSentShowing", "aiRunDuration", "aiBulkPlan", "aiBulkPlanText", "aiNoteTokens", "effectiveField", "effectiveTags", "vaultTagsOf", "flagsOf", "flagDef", "addFlagEntries", "flagGroups", "isLoopbackAddress", "aiAddressWarning", "aiRoomChars", "aiFitWarning", "normalizeAiBase", "originOfUrl",
   "AI_PROMPT_RULES_DEFAULT", "aiAllActions", "aiTagExclusions", "aiTagVocabulary", "aiKnownTagsText", "buildTagIndex", "filterTagList",
   "resolveTags", "suggestTagMerges", "aiCleanTag", "aiSentSummary", "aiActionDef",
   "AI_CRITIQUE_FACTS", "agentModelOf", "withAgentModel", "mdInline", "mdPlain", "flagGroupTitle",
@@ -710,6 +710,52 @@ console.log("\nbulk tagging summary");
   t.eq(V.aiBulkSummary({ proposed: 2, tags: 5, cached: 1, overCap: 3 }), "2 cards got 5 tag suggestions · 1 skipped (already answered) · 3 left over the bulk cap", "reads as one line");
   t.eq(V.aiBulkSummary({ failed: 3, stopped: true }), "3 failed · stopped early", "failures and early stops are reported");
   t.eq(V.aiBulkSummary({}), "Nothing to do", "an empty run says so");
+  t.eq(V.aiBulkSummary({ answered: 2, tokensIn: 5000, tokensOut: 800 }), "2 cards answered · 5,000 tokens in, 800 out", "and what the run used, as the endpoint reported it");
+  t.eq(V.aiBulkSummary({ answered: 200, sent: 200, ms: 38 * 60000 }), "200 cards answered · 38 min, 11.4 s per card", "says how long the run took, and per card sent");
+  t.eq(V.aiBulkSummary({ answered: 5, sent: 5, ms: 12 * 60000 + 4000, stopped: true }), "5 cards answered · stopped early · after 12 min", "a stopped run says how long it ran");
+  t.eq(V.aiBulkSummary({ cached: 3, sent: 0, ms: 900 }), "3 skipped (already answered) · 1 s", "a run that sent nothing gives its time, with no per-card figure");
+  t.eq([V.aiRunDuration(40000), V.aiRunDuration(12 * 60000), V.aiRunDuration(65 * 60000), V.aiRunDuration(120 * 60000)], ["40 s", "12 min", "1 h 5 min", "2 h"], "durations read as seconds, minutes or hours");
+  t.ok(/^2 cards answered · about 5,000 tokens in, 800 out \(some answers didn't report/.test(V.aiBulkSummary({ answered: 2, tokensIn: 5000, tokensOut: 800, tokensEstimated: true })),
+    "estimated when an answer didn't report its use, and says so");
+}
+
+console.log("\nWhat was sent says which model and host got each request, and what for");
+{
+  const card = JSON.stringify({ messages: [{ role: "system", content: "Be brief." }, { role: "user", content: "<card>Ada</card>" }], maxTokens: 500 });
+  const e = V.aiSentEntry(card, { for: "Summarise · Ada", host: "api.deepseek.com", defaultModel: "deepseek-flash" }, 1);
+  t.ok(e.source === "Card action" && e.for === "Summarise · Ada" && e.model === "deepseek-flash" && e.serverDefault && e.host === "api.deepseek.com",
+    "a card prompt names no model: the entry says the server's default, which one it is, and the host");
+  t.eq(V.aiSentHeader(e), "Card action · Summarise · Ada · deepseek-flash (the server's default) · api.deepseek.com · ~" + Math.ceil(card.length / 4) + "t",
+    "and its header reads that way");
+  const agent = JSON.stringify({ model: "kimi", messages: [{ role: "user", content: "hi" }],
+    tools: [{ type: "function", function: { name: "read_card", description: "Read a card's whole text." } }, { type: "function", function: { name: "list_cards", description: "List cards." } }] });
+  const a = V.aiSentEntry(agent, { for: "your message", host: "api.example.com", defaultModel: "deepseek-flash" }, 2);
+  t.ok(a.source === "Agent chat" && a.model === "kimi" && !a.serverDefault, "an agent request that names its own model shows that model, not the server's");
+  t.eq(a.tools, [{ name: "read_card", description: "Read a card's whole text." }, { name: "list_cards", description: "List cards." }], "its tools are kept by name, with their descriptions");
+  t.ok(/· kimi · api\.example\.com · ~\d+t · 2 tools sent$/.test(V.aiSentHeader(a)), "and the header counts them", V.aiSentHeader(a));
+  t.ok(/the server's default model/.test(V.aiSentHeader(V.aiSentEntry(card, {}, 3))), "with no relay known, it still says the server's default applied");
+  t.eq(V.aiSentEntry("not json", {}, 4), null, "a body that isn't JSON isn't logged");
+  t.eq(V.aiSentShowing(50, 50), "", "while every request is kept, nothing is said");
+  t.eq(V.aiSentShowing(50, 73), "Showing the latest 50 of 73 requests this session; older ones aren't kept.", "once older ones have gone, it says how many there were");
+}
+
+console.log("\na bulk run says what it will send, and roughly what it costs, before it starts");
+{
+  const send = (i, o) => ({ state: "send", in: i, out: o });
+  const items = [send(1000, 512), { state: "cached" }, { state: "private" }, send(3000, 512), { state: "failed" }, send(2000, 512), { state: "unseen" }, { state: "unseen" }];
+  const p = V.aiBulkPlan(items, 2);
+  t.eq([p.send, p.cached, p.private, p.failed, p.waiting, p.inTokens, p.outTokens], [2, 1, 1, 1, 3, 4000, 1024],
+    "only the cap's worth are sent and counted; the rest, looked at or not, still wait; cached, private and unsendable cards are told apart");
+  t.eq(V.aiBulkPlan(items, 10).waiting, 2, "with room in the cap, only the cards not looked at could still be waiting");
+  const text = V.aiBulkPlanText(p, "deepseek-flash");
+  t.ok(/^2 cards will be sent to deepseek-flash: about 4,000 tokens in, and at most 1,024 out\./.test(text), "the confirmation leads with what goes out, and its tokens", text);
+  t.ok(/\n1 card already has a current answer and is skipped\./.test(text), "says how many are skipped as already answered", text);
+  t.ok(/1 card is in a folder you keep private from the AI and is never sent/.test(text) && /can't be sent/.test(text) && /Up to 3 cards will still be waiting/.test(text), "and how many are private, can't be sent, and will still be waiting");
+  t.ok(/^No card will be sent/.test(V.aiBulkPlanText(V.aiBulkPlan([{ state: "cached" }], 5), "m")), "a run with nothing to send says so");
+  t.eq(V.aiNoteTokens({ usage: { prompt_tokens: 900, completion_tokens: 120, total_tokens: 1020 }, estimate: { in: 1000 }, text: "x" }), { in: 900, out: 120, estimated: false },
+    "an answer's tokens are what the endpoint reported");
+  const est = V.aiNoteTokens({ usage: null, estimate: { in: 1000, out: 512 }, text: "a".repeat(400) });
+  t.ok(est.estimated && est.in === 1000 && est.out > 0 && est.out < 512, "or, when it didn't report them, the request's estimate in and the answer's length out", JSON.stringify(est));
 }
 
 console.log("\nthe overlay helpers the AI reads through");

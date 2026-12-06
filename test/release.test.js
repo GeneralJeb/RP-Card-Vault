@@ -145,6 +145,11 @@ t.ok(/awk -v v="## \$VERSION"/.test(relYml) && /--notes-file notes\.md/.test(rel
   t.ok(launchers.every((f) => listed.indexOf(f) >= 0) && listed.indexOf("HOW TO RUN.txt") >= 0, "and every launcher, with HOW TO RUN.txt",
     launchers.filter((f) => listed.indexOf(f) < 0));
   t.ok(!listed.some((f) => /^(test|\.github|package(-lock)?\.json|node_modules|docs)$/.test(f)), "but none of the developer files");
+  // README.md is read inside the zip too: every link in it to a file of ours must be one the zip has.
+  const shipped = listed.concat(/cp docs\/portable\.md "\$DIR\/docs\/"/.test(relYml) ? ["docs/portable.md"] : []);
+  const readmeLinks = [...read("README.md").matchAll(/\]\(([^)#\s]+)/g)].map((m) => decodeURIComponent(m[1])).filter((l) => !/^[a-z]+:/i.test(l));
+  t.ok(readmeLinks.length > 3 && readmeLinks.every((l) => shipped.indexOf(l) >= 0),
+    "every file README.md links to is in the release zip (" + readmeLinks.join(", ") + ")", readmeLinks.filter((l) => shipped.indexOf(l) < 0));
   t.ok(/zip -qr "\$DIR\.zip" "\$DIR"/.test(relYml) && /--notes-file notes\.md "\$DIR\.zip"/.test(relYml), "and it's attached to the release");
 
   // Without Node, the launcher serves a copy of the app's files: the same list.
@@ -172,6 +177,45 @@ t.ok(/awk -v v="## \$VERSION"/.test(relYml) && /--notes-file notes\.md/.test(rel
   const notes = lines.slice(at + 1, next < 0 ? undefined : next).join("\n").trim();
   t.ok(at >= 0 && notes.length > 20, "this version's notes aren't empty", notes.slice(0, 80));
   t.ok(notes.indexOf("## ") < 0, "and stop at the next version");
+}
+
+console.log("\nchanges/: one notes file per change, gathered at a release");
+{
+  const os = require("os");
+  const R = require("../tools/release.js");
+  const dir = path.join(ROOT, "changes");
+  const waiting = fs.readdirSync(dir).filter((n) => n !== "README.md");
+  const problems = [].concat(...waiting.map((n) => R.fragmentProblems(n, fs.readFileSync(path.join(dir, n), "utf8"))));
+  t.ok(problems.length === 0, "every file waiting in changes/ is well-formed (" + waiting.length + ")", problems);
+
+  t.eq(R.fragmentProblems("fix-port.md", "- **Something.** Now it works.\n"), [], "a fix's entry passes");
+  t.ok(R.fragmentProblems("port.md", "- x").length && R.fragmentProblems("fix-port.md", "").length &&
+    R.fragmentProblems("fix-port.md", "## 1.2.3\n- x").length && R.fragmentProblems("fix-port.md", "Fixed it.").length,
+    "a bad name, an empty file, a heading or text that isn't an entry are refused");
+  t.eq([R.nextVersion("1.11.0", false), R.nextVersion("1.11.0", true), R.nextVersion("1.9.9", true)], ["1.11.1", "1.12.0", "1.10.0"],
+    "a patch for fixes, a minor when anything is new");
+
+  // A whole release, on a copy of the five files it changes.
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "vault-release-"));
+  try {
+    for (const f of ["RP_Card_Vault.html", "serve.js", "package.json", "package-lock.json", "CHANGELOG.md"]) fs.copyFileSync(path.join(ROOT, f), path.join(tmp, f));
+    fs.mkdirSync(path.join(tmp, "changes"));
+    fs.writeFileSync(path.join(tmp, "changes", "README.md"), "kept");
+    fs.writeFileSync(path.join(tmp, "changes", "fix-b.md"), "- **B fixed.** Now B.\n");
+    fs.writeFileSync(path.join(tmp, "changes", "feature-a.md"), "- **A is new.** You can A.\n");
+    const was = JSON.parse(fs.readFileSync(path.join(tmp, "package.json"), "utf8")).version;
+    const v = R.release(tmp);
+    const rd = (f) => fs.readFileSync(path.join(tmp, f), "utf8");
+    t.eq(v, R.nextVersion(was, true), "a feature among them makes it a minor release (" + was + " → " + v + ")");
+    t.ok(rd("RP_Card_Vault.html").indexOf('APP_VERSION = "' + v + '"') >= 0 && rd("serve.js").indexOf('VAULT_VERSION = "' + v + '"') >= 0 &&
+      JSON.parse(rd("package.json")).version === v && JSON.parse(rd("package-lock.json")).version === v &&
+      JSON.parse(rd("package-lock.json")).packages[""].version === v, "the version changes in all four places");
+    t.ok(rd("CHANGELOG.md").indexOf("## " + v + "\n\n- **A is new.** You can A.\n- **B fixed.** Now B.\n\n## " + was + "\n") >= 0,
+      "the entries go under a new heading above the last release, new things first");
+    t.eq(fs.readdirSync(path.join(tmp, "changes")), ["README.md"], "and the files are gone, all but the README");
+    let err = null; try { R.release(tmp); } catch (e) { err = e; }
+    t.ok(err && /nothing to release/.test(err.message), "with nothing waiting, it refuses");
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
 
 t.done();

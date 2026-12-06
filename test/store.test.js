@@ -18,6 +18,7 @@ const t = require("./harness");
 console.warn = () => {};
 
 const { mod: V } = loadPureRegion([
+  "countedCards", "trashShown", "buildTagIndex",
   "dbPutMany", "dbPut", "dbDel", "dbGet", "dbKeys", "STORE_BODIES", "STORE_EDITS", "vaultEditsChannel", "agentPinnedLine",
   "chromiumMajor", "handleCrashVersion", "browserUpdatePage", "osKindOf", "startScriptFor", "modKeyFor", "unopenedFileMessage",
   "orphanCardIds", "dbDelCardsOfRoot", "dbAll", "STORE_CARDS", "STORE_THUMBS",
@@ -256,6 +257,24 @@ async function main() {
     t.eq(V.autoBackupTarget({ autoBackupKey: "off" }, roots), null, "off is off");
     t.eq(V.autoBackupTarget({ autoBackupKey: "auto" }, [roots[0]]), null, "with only a read-only import, there's nowhere to write");
 
+  }
+
+  console.log("\ntag and flag counts count the cards the grid can show");
+  {
+    // A tag's count is how many cards clicking it brings up. Trashed cards are
+    // kept out of the grid until they're on show, so they're kept out of the count too.
+    const rec = (name, tags, more) => Object.assign({ id: "r:" + name, rootId: "r", dir: "", name, tags, vaultTags: [], flags: [] }, more || {});
+    const all = [rec("Ada", ["fantasy"]), rec("Bram", ["fantasy", "sea"]), rec("Cora", ["fantasy"], { dir: "_vault trash", inTrash: true })];
+    const settings = { trashKey: "", normalizeTags: true };
+    const off = { flags: {}, dirs: [] };
+    const count = (recs, key) => (V.buildTagIndex(recs, {}, true).byKey.get(key) || { count: 0 }).count;
+    t.eq(count(all, "fantasy"), 3, "(all three cards carry the tag, one of them trashed)");
+    t.eq(count(V.countedCards(all, off, settings), "fantasy"), 2, "with trash hidden, the tag counts the two cards the grid shows");
+    t.ok(V.trashShown({ flags: { trash: true }, dirs: [] }, settings) && count(V.countedCards(all, { flags: { trash: true }, dirs: [] }, settings), "fantasy") === 3,
+      "with Show trash on, the trashed card counts again");
+    t.ok(V.trashShown({ flags: {}, dirs: ["r::_vault trash"] }, settings) && !V.trashShown({ flags: {}, dirs: ["r::people"] }, settings),
+      "and so it does while the trash folder is the one picked, not another");
+    t.eq(count(V.countedCards(all, off, settings), "sea"), 1, "tags on cards that aren't trashed are counted as before");
   }
 
   t.done();

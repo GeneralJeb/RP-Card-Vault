@@ -41,6 +41,9 @@ jobs:
             "Start RP Card Vault.bat" "Stop RP Card Vault.bat" "RP Card Vault.vbs" "Open in Browser Tab.vbs" \
             "Create Shortcut.bat" "Create Shortcut.ps1" start.sh stop.sh "Start RP Card Vault.command" \
             "HOW TO RUN.txt" README.md CHANGELOG.md LICENSE SECURITY.md "$DIR"/
+          # The one guide under docs/ written for users; README.md links to it there.
+          mkdir "$DIR/docs"
+          cp docs/portable.md "$DIR/docs/"
           # The Mac and Linux launchers only run when they are marked as programs.
           chmod +x "$DIR/start.sh" "$DIR/stop.sh" "$DIR/Start RP Card Vault.command"
           zip -qr "$DIR.zip" "$DIR"

@@ -22,7 +22,7 @@ const { mod: V } = loadPureRegion([
   "renameBase", "planRename", "renameCardFile", "RENAME_PATTERNS",
   "similarityText", "textShingles", "minHashSignature", "signatureSimilarity", "similarGroups", "SIMILAR_MIN",
   "sameCardVersions", "creatorKnown", "cardTextSignature", "versionSets", "VERSION_MIN",
-  "cardChanges", "cardCompareParts", "cardBackupsOf", "backupStampTime", "listCardBackups", "readCardBackup", "restoreCardBackup", "prevBodyKey",
+  "cardChanges", "cardCompareParts", "marksChanged", "cardDataText", "cardBackupsOf", "backupStampTime", "listCardBackups", "readCardBackup", "restoreCardBackup", "prevBodyKey",
   "cardReplacementBytes", "replaceCardFileBytes", "readCardFileNow",
 ]);
 
@@ -404,6 +404,11 @@ async function main() {
       "a card with no creator or version doesn't come out as \" - Lune\", \"Lune ()\" or \"Lune v\"");
     t.eq([V.renameBase("{name}", rec("x.png", "What? A/B: \"C\"", "")), V.renameBase("{name}", rec("x.png", "CON", "")), V.renameBase("{nonsense}", bare), V.renameBase("", bare)],
       ["What_ A_B_ _C_", "_CON", "{nonsense}", "card"], "characters a file name can't have are replaced, a device name is avoided, and an unknown {word} stays as typed");
+    // The tidying of an empty {version} or {creator} is for what the pattern
+    // adds around them, never for the card's own words.
+    t.eq([V.renameBase("{name}", rec("x.png", "Alien v Predator", "")), V.renameBase("{name} v{version}", rec("x.png", "Kramer v Kramer", "")),
+      V.renameBase("{name} ({creator})", rec("x.png", "Ada (the elder)", "")), V.renameBase("{name} - {creator}", rec("x.png", "Lune - Moon - Tide", ""))],
+      ["Alien v Predator", "Kramer v Kramer", "Ada (the elder)", "Lune - Moon - Tide"], "a card's own name comes through whole: its \"v\", brackets and dashes too");
 
     const lib = [ada, rec("Bram.png", "Bram Lighthouse", "tidewriter"), rec("bram2.png", "Bram Lighthouse", "tidewriter"), rec("Cora.json", "Cora", ""), rec("someone - Dora.png", "Dora", "someone"),
       rec("broken.png", "broken", "", { ok: false }), rec("locked.png", "Eve", "x", { rootId: "ref", id: "ref:locked.png" }), rec("tidewriter - bram lighthouse.png", "Other", "z", { id: "r:other" })];
@@ -509,6 +514,26 @@ async function main() {
     t.eq(ch.map((c) => c.label), ["Description", "Tags", "Alternate greetings"], "two versions of a card are compared part by part, and only the parts that differ are listed");
     t.eq([ch[0].before, ch[0].after, ch[1].after], ["A clockmaker.", "A clockmaker who lost her hand.", "victorian, inventor"], "each with its text before and after");
     t.eq(V.cardChanges(v1, await bodyOf(pngOf(card()))).length, 0, "the same card twice differs in nothing");
+
+    // A front end changing only the Character's Note, creator, version or
+    // nickname is a change; one rewriting its own keys in the extensions isn't
+    // enough on its own to mark the card.
+    const withExt = (ext, over) => { const c = card(over); c.data.extensions = ext; return c; };
+    const base = await bodyOf(pngOf(withExt({ depth_prompt: { prompt: "Ada never lies.", depth: 4, role: "system" }, fav: false, talkativeness: "0.5" })));
+    const noted = await bodyOf(pngOf(withExt({ depth_prompt: { prompt: "Ada lies to strangers.", depth: 4, role: "system" }, fav: false, talkativeness: "0.5" })));
+    const n = V.cardChanges(base, noted);
+    t.ok(n.length === 1 && n[0].label === "Character's Note" && /lies to strangers/.test(n[0].after) && V.marksChanged(n),
+      "a changed Character's Note is a change, shown with its text, and marks the card");
+    const meta = await bodyOf(pngOf(withExt({ depth_prompt: { prompt: "Ada never lies.", depth: 4, role: "system" }, fav: false, talkativeness: "0.5" },
+      { creator: "someone else" })));
+    t.ok(V.cardChanges(base, meta).map((c) => c.label).join() === "Creator" && V.marksChanged(V.cardChanges(base, meta)), "so is a new creator");
+    const rewritten = await bodyOf(pngOf(withExt({ talkativeness: 0.5, fav: false, depth_prompt: { role: "system", depth: 4, prompt: "Ada never lies." } })));
+    t.eq(V.cardChanges(base, rewritten).length, 0, "the same extensions in another order, with \"0.5\" written as 0.5, are no change at all");
+    const favd = await bodyOf(pngOf(withExt({ depth_prompt: { prompt: "Ada never lies.", depth: 4, role: "system" }, fav: true, talkativeness: "0.5" })));
+    const f = V.cardChanges(base, favd);
+    t.ok(f.length === 1 && f[0].label === "Other card data" && f[0].minor && !V.marksChanged(f),
+      "a front end's own key changing shows as Other card data, but doesn't mark the card on its own");
+    t.eq(V.cardDataText({ b: ["2", 1], a: { d: 1, c: "x" } }), V.cardDataText({ a: { c: "x", d: 1 }, b: [2, "1"] }), "card data compares with its keys in order and numbers as numbers");
     t.ok(V.cardCompareParts(v1).some((p) => p.key === "lorebook") && V.prevBodyKey("r:a.png") !== "r:a.png", "the lorebook is one of the parts, and the earlier text has a key of its own");
 
     const names = ["ada 20261101-090000.png", "ada 20261103-101500.png", "ada 20261103-101500 (2).png", "adam 20261102-000000.png", "ada.png", "ada 20261102-120000.json", "ADA 20261104-080000.PNG"];
