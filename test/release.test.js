@@ -174,4 +174,43 @@ t.ok(/awk -v v="## \$VERSION"/.test(relYml) && /--notes-file notes\.md/.test(rel
   t.ok(notes.indexOf("## ") < 0, "and stop at the next version");
 }
 
+console.log("\nchanges/: one notes file per change, gathered at a release");
+{
+  const os = require("os");
+  const R = require("../tools/release.js");
+  const dir = path.join(ROOT, "changes");
+  const waiting = fs.readdirSync(dir).filter((n) => n !== "README.md");
+  const problems = [].concat(...waiting.map((n) => R.fragmentProblems(n, fs.readFileSync(path.join(dir, n), "utf8"))));
+  t.ok(problems.length === 0, "every file waiting in changes/ is well-formed (" + waiting.length + ")", problems);
+
+  t.eq(R.fragmentProblems("fix-port.md", "- **Something.** Now it works.\n"), [], "a fix's entry passes");
+  t.ok(R.fragmentProblems("port.md", "- x").length && R.fragmentProblems("fix-port.md", "").length &&
+    R.fragmentProblems("fix-port.md", "## 1.2.3\n- x").length && R.fragmentProblems("fix-port.md", "Fixed it.").length,
+    "a bad name, an empty file, a heading or text that isn't an entry are refused");
+  t.eq([R.nextVersion("1.11.0", false), R.nextVersion("1.11.0", true), R.nextVersion("1.9.9", true)], ["1.11.1", "1.12.0", "1.10.0"],
+    "a patch for fixes, a minor when anything is new");
+
+  // A whole release, on a copy of the five files it changes.
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "vault-release-"));
+  try {
+    for (const f of ["RP_Card_Vault.html", "serve.js", "package.json", "package-lock.json", "CHANGELOG.md"]) fs.copyFileSync(path.join(ROOT, f), path.join(tmp, f));
+    fs.mkdirSync(path.join(tmp, "changes"));
+    fs.writeFileSync(path.join(tmp, "changes", "README.md"), "kept");
+    fs.writeFileSync(path.join(tmp, "changes", "fix-b.md"), "- **B fixed.** Now B.\n");
+    fs.writeFileSync(path.join(tmp, "changes", "feature-a.md"), "- **A is new.** You can A.\n");
+    const was = JSON.parse(fs.readFileSync(path.join(tmp, "package.json"), "utf8")).version;
+    const v = R.release(tmp);
+    const rd = (f) => fs.readFileSync(path.join(tmp, f), "utf8");
+    t.eq(v, R.nextVersion(was, true), "a feature among them makes it a minor release (" + was + " → " + v + ")");
+    t.ok(rd("RP_Card_Vault.html").indexOf('APP_VERSION = "' + v + '"') >= 0 && rd("serve.js").indexOf('VAULT_VERSION = "' + v + '"') >= 0 &&
+      JSON.parse(rd("package.json")).version === v && JSON.parse(rd("package-lock.json")).version === v &&
+      JSON.parse(rd("package-lock.json")).packages[""].version === v, "the version changes in all four places");
+    t.ok(rd("CHANGELOG.md").indexOf("## " + v + "\n\n- **A is new.** You can A.\n- **B fixed.** Now B.\n\n## " + was + "\n") >= 0,
+      "the entries go under a new heading above the last release, new things first");
+    t.eq(fs.readdirSync(path.join(tmp, "changes")), ["README.md"], "and the files are gone, all but the README");
+    let err = null; try { R.release(tmp); } catch (e) { err = e; }
+    t.ok(err && /nothing to release/.test(err.message), "with nothing waiting, it refuses");
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+}
+
 t.done();
