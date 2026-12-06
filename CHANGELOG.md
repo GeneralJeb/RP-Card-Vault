@@ -8,6 +8,17 @@ and chats live in the browser and in your card folders, not in these files).
 The ones that matter are `RP_Card_Vault.html`, `serve.js` and the `lib` folder.
 If you skipped several releases, read every section down to the one you had.
 
+## 1.12.0
+
+- **Private folders stay private when they move.** Rename or move a private
+  folder outside the vault and the next scan used to drop its privacy without a
+  word. Now a warning stays above the card list, naming the folder, with
+  **Mark the new folder private** (pick the folder it became) and **Forget it**.
+  A bulk AI run repeats the warning before anything is sent.
+- **Trashed private cards stay private.** A card moved from a private folder to
+  the trash is still kept from the AI until it leaves the trash.
+- **Moving cards out of a private folder says so.** When a move makes cards
+  visible to the AI, the toast tells you how many.
 ## 1.11.0
 
 - **A card changed in your front end shows changes to its Character's Note, creator, version and nickname.** The vault compared two versions of a card only on its name, its main fields, tags, alternate greetings and lorebook. So when a front end changed only a card's Character's Note (the note that goes into the prompt every turn), its creator, its version or its nickname, the card got no ✎ changed-outside mark, and **Replace with another file** said the card "reads the same as this one does now", right before overwriting it. Those four are now compared, shown and marked like the other fields. Anything else a front end keeps in a card's extensions shows as **Other card data** when it changes. It never sets the ✎ mark by itself, since some front ends rewrite their own settings on every export. Values are compared without regard to key order, or to a number written as text, so a rewrite that changes nothing isn't shown.
