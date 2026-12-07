@@ -2,6 +2,27 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-07 — section 13, The grid and the card panel (in part)
+
+**Read (in part):**
+- `14. INSPECTOR`, for what happens when you switch cards:
+  - `Inspector` blanks and reloads the body on a new `rec.id`, re-reads it when the file changes (`fp`, `scannedAt`), resets to Overview, closes the viewer, guards picture loads with `showing`, and re-reads the Raw tab;
+  - `InspectorAiTab` loads its notes by fingerprint, and leaving the card aborts a running request;
+  - `CardHistory` guards its loads with `live` flags and clears a prepared replacement on a new card.
+- The AI and History tabs mount only while shown and while the body is loaded, so a switch unmounts them, and a late result can't land on the next card.
+
+On `dev` at 1.12.0: #106, #107, #108 and #109 were merged on 2026-12-06. Since #109, pull requests add a `changes/` file and leave the version and CHANGELOG.md alone. `changes/` holds three fixes waiting for a release, and `node tools/release.js --check` passes.
+
+**Not read this run:** `9. STYLES`, `10. SMALL REUSABLE COMPONENTS`, `11. THUMBNAILS + VIRTUALIZED GRID`, and the inspector's other tabs in detail. They come round again with the rotation.
+
+**Issues:** #95, #103 and #111 (proposal issues). #111 (round 3) has no ticks yet; #95 and #103 are fully built. **Own pull requests:** none open.
+
+**Queued bug:** the Dupes mislabel, unchanged. Still deferred.
+
+**Findings:** nothing found in what was read.
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-12-06 — section 12, Launchers, packaging and CI
 
 **Read:**
