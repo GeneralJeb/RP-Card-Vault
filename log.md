@@ -2,6 +2,29 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-08 — section 14, Dialogs, Settings and the app's wiring (in part); round 3's proposals 2, 3 and 4 built
+
+**Read (in part):**
+- How scans start: `runScan` and its callers (Rescan, "Rescan this folder", the quiet rescans after saves, moves and imports), the Stop button, and the jobs that refuse to start mid-scan.
+- `FlagModal` and `SettingsModal`'s opening, while building proposal 3.
+
+On `dev` at 1.12.0.
+
+**Not read this run:** the rest of `15. MODALS` and `17. MAIN APP` (keyboard shortcuts, selection, toasts), because this run built three proposals. They come round again with the rotation.
+
+**Issues:** #95, #103 and #111 (proposal issues). On #111, proposals 2, 3 and 4 are ticked; 1 and 5 aren't. **Own pull requests:** none open at the start.
+
+**Queued bug:** the Dupes mislabel, unchanged. Still deferred.
+
+**Findings:**
+- **Looked at, not a bug:** `runScan` has no guard against a second scan while one runs ("Rescan this folder" in the folder menu stays available). But each folder's results are written with a functional `setCards` that replaces only that folder's cards, so two overlapping scans can't wipe each other's results. The only effect: Stop then reaches the newest scan only. Nothing changed.
+- Nothing else found in what was read.
+
+**Features built:** round 3's proposals 2, 3 and 4 from #111 went into [#112](https://github.com/GeneralJeb/RP-Card-Vault/pull/112), one commit each with its own tests. The notes are in `changes/feature-round-3.md`, with no version change, as the owner decided on 2026-12-06 (#109).
+- The stored routine still says to raise the version in pull requests. Updating it was refused by a permission check on 2026-12-06, so this run followed the owner's later decision and `docs/development.md`.
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-12-07 — section 13, The grid and the card panel (in part)
 
 **Read (in part):**
