@@ -1292,6 +1292,25 @@ async function main() {
       t.ok(saved.some((x) => /^u-[a-z0-9-]+:Only the default picture.$/.test(x)), "the card has the flag, with its note", saved);
     });
 
+    await step("the flag dialog links to Your own flags in Settings", async () => {
+      await tile("Bram Lighthouse").click({ button: "right" });
+      await page.getByText(/^Flag this card/).hover();
+      await page.getByText("Needs art", { exact: true }).last().click();
+      await page.getByPlaceholder("What's missing?").waitFor();
+      await page.getByRole("button", { name: "Make your own flags in Settings" }).click();
+      await page.locator(".flag-own-link").waitFor({ state: "detached" });
+      const heading = page.locator("#settings-own-flags");
+      await heading.waitFor();
+      let shown = false;
+      for (let i = 0; i < 30 && !shown; i++) {
+        shown = await heading.evaluate((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; });
+        if (!shown) await wait(100);
+      }
+      t.ok(shown, "it closes the flag dialog and opens Settings at Your own flags");
+      await page.getByRole("button", { name: "Close", exact: true }).click();
+      await heading.waitFor({ state: "detached" });
+    });
+
     await step("a vault archive is exported with a password, and restored into a new folder", async () => {
       await page.evaluate(() => { window.__saveAs = "Out/vault.zip"; });
       await page.getByRole("button", { name: "⚙" }).first().click();

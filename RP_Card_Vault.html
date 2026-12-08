@@ -16309,7 +16309,7 @@ function FlagGroups({ flags, onEdit, onRemove }) {
 }
 
 /** Pick a flag and give a reason. */
-function FlagModal({ count, initialKey, initialNote, editing, onClose, onApply }) {
+function FlagModal({ count, initialKey, initialNote, editing, onClose, onApply, onOpenOwnFlags }) {
   const [key, setKey] = useState(initialKey || FLAG_PRESETS[0].key);
   const [note, setNote] = useState(initialNote || "");
   const def = flagDef(key);
@@ -16356,6 +16356,13 @@ function FlagModal({ count, initialKey, initialNote, editing, onClose, onApply }
           onKeyDown={(e) => { if (e.key === "Enter") { onApply(key, note); onClose(); } }}
           style={Object.assign({}, inputBase, { fontFamily: "'Outfit', sans-serif" })} />
       </Field>
+      {onOpenOwnFlags ? (
+        <div className="flag-own-link" style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 4 }}>
+          Missing a flag?{" "}
+          <button type="button" onClick={onOpenOwnFlags} style={{ background: "none", border: "none", padding: 0, cursor: "pointer",
+            color: "var(--accent-cyan)", textDecoration: "underline", fontSize: 11, fontFamily: "'Outfit', sans-serif" }}>Make your own flags in Settings</button>
+        </div>
+      ) : null}
     </Modal>
   );
 }
@@ -17309,8 +17316,13 @@ function ArchiveBox({ onExport, onOpen, onRestore, onToast }) {
   );
 }
 
-function SettingsModal({ storageKept, settings, onSave, onClose, onToast, onHardReset, onExportVault, onImportVault, cardCount, trashOptions, destStatus, onConnectDest, onDisconnectDest, onBackupNow, lastAutoBackup, flagUsage, problemLogInfo, onExportArchive, onOpenArchive, onRestoreArchive }) {
+function SettingsModal({ scrollTo, storageKept, settings, onSave, onClose, onToast, onHardReset, onExportVault, onImportVault, cardCount, trashOptions, destStatus, onConnectDest, onDisconnectDest, onBackupNow, lastAutoBackup, flagUsage, problemLogInfo, onExportArchive, onOpenArchive, onRestoreArchive }) {
   const importRef = useRef(null);
+  // Opened from somewhere that wants one section (the flag dialog's link to Your own flags).
+  useEffect(() => {
+    const el = scrollTo ? document.getElementById("settings-" + scrollTo) : null;
+    if (el) el.scrollIntoView({ block: "start" });
+  }, [scrollTo]);
   return (
     <Modal title="Settings" icon={"⚙"} width={640} onClose={onClose}
       subtitle={APP_NAME + " v" + APP_VERSION + " · " + fmtNum(cardCount) + " cards indexed"}>
@@ -17419,7 +17431,7 @@ function SettingsModal({ storageKept, settings, onSave, onClose, onToast, onHard
 
       <div style={{ height: 1, background: "var(--border-subtle)", margin: "16px 0" }} />
 
-      <label style={tinyLabel}>Your own flags</label>
+      <label id="settings-own-flags" style={tinyLabel}>Your own flags</label>
       <div style={{ fontSize: 11, color: "var(--text-muted)", lineHeight: 1.7, marginBottom: 8 }}>
         Flags beside the built-in ones (Needs editing, To review and so on). They appear wherever flags do, and the
         agent can suggest them: tell it what each one is for and when to use it.
@@ -17651,6 +17663,7 @@ function App() {
   const [selection, setSelection] = useState(new Set());
   const [focusId, setFocusId] = useState(null);
   const [modal, setModal] = useState(null);
+  const [settingsAt, setSettingsAt] = useState("");   // the Settings section to open at, when it was asked for
   const [toast, setToast] = useState(null);
   const [scan, setScan] = useState({ running: false, done: 0, total: 0, label: "", rootName: "" });
   // The deep hits, with the query they are for: { q, ids }.
@@ -20957,6 +20970,7 @@ function App() {
       {flagModal ? (
         <FlagModal count={flagModal.ids.length} initialKey={flagModal.key} initialNote={flagModal.note} editing={flagModal.index != null}
           onClose={() => setFlagModal(null)}
+          onOpenOwnFlags={() => { setFlagModal(null); setSettingsAt("own-flags"); setModal("settings"); }}
           onApply={(key, note) => setFlag(flagModal.ids, key, note, flagModal.index)} />
       ) : null}
 
@@ -20979,7 +20993,7 @@ function App() {
       ) : null}
 
       {modal === "settings" ? (
-        <SettingsModal settings={settings} onSave={patchSettings} onClose={() => setModal(null)} storageKept={storageKept}
+        <SettingsModal settings={settings} onSave={patchSettings} onClose={() => { setModal(null); setSettingsAt(""); }} storageKept={storageKept} scrollTo={settingsAt}
           onToast={showToast} onHardReset={hardReset} onExportVault={exportVault}
           onImportVault={importVault} cardCount={cards.length} trashOptions={moveTargets}
           destStatus={destStatus} onConnectDest={connectDest} onDisconnectDest={disconnectDest}
