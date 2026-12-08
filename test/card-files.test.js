@@ -182,6 +182,25 @@ async function main() {
       "and the lorebook on disk still has every field it had before");
   }
 
+  console.log("\nSave to card writes an edited creator, version and nickname");
+  {
+    const fsys = memFs("Scratch");
+    const first = V.writeCardIntoPng(PNG_1PX, ORIGINAL, V.buildV2Payload(ORIGINAL));
+    fsys.put("ada.png", first);
+    const parsed = await V.parseCardBytes(first, "ada.png");
+    const rec = { id: "r:ada.png", rootId: "r", rel: "ada.png", dir: "", file: "ada.png", ext: "png" };
+    const edit = { fields: { creator: "Someone New", character_version: "2.1", nickname: "Ada-chan" } };
+    await V.saveCardToFile(rec, parsed.data, edit, [{ id: "r", name: "Scratch", handle: fsys.handle }], { backup: false });
+    const onDisk = await V.parseCardBytes(fsys.get("ada.png"), "ada.png");
+    t.eq([onDisk.data.creator, onDisk.data.character_version, onDisk.data.nickname], ["Someone New", "2.1", "Ada-chan"],
+      "all three are in the file after Save to card, and read back");
+    t.eq(onDisk.data.description, parsed.data.description, "and the rest of the card is as it was");
+    const v3 = V.buildV3Payload(parsed.data, edit);
+    t.ok(v3.data.nickname === "Ada-chan" && !("nickname" in V.buildV2Payload(v3).data) && V.buildV2Payload(v3).data.creator === "Someone New",
+      "a V2 copy keeps the creator but leaves out the nickname, which V2 doesn't have");
+    t.eq(V.buildV3Payload(parsed.data, null).data.creator, parsed.data.creator, "with no edit, the file's own creator is kept");
+  }
+
   console.log("\nSave to card keeps the card fields the vault doesn't model");
   {
     const card = JSON.parse(JSON.stringify(ORIGINAL));

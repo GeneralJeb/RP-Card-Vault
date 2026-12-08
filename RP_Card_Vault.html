@@ -244,6 +244,13 @@ const ROOT_ROLES = {
 
 const CARD_EXTS = ["png", "apng", "json", "charx"];
 
+// The short fields edited under Name in the inspector, as Name is.
+const CARD_META_FIELDS = [
+  { key: "creator",           label: "Creator",  hint: "Dupes and Ingest group a card's versions by its name and creator, so a new creator can move it into or out of a group." },
+  { key: "character_version", label: "Version",  hint: "" },
+  { key: "nickname",          label: "Nickname", hint: "What {{char}} becomes in a front end, if it isn't the name. A V2 copy leaves it out: V2 has no such field." },
+];
+
 // Fields we surface in the inspector, in display order.
 const CARD_FIELDS = [
   { key: "description",              label: "Description",               big: true,  weighty: true },
@@ -4084,9 +4091,9 @@ function buildV3Payload(body, edit, rawBook, raw) {
     spec_version: "3.0",
     data: Object.assign(unmodelledCardFields(raw), {
       name: effectiveField(body, edit, "name") || (body && body.name) || "",
-      nickname: body ? body.nickname : "",
-      creator: body ? body.creator : "",
-      character_version: body ? body.character_version : "",
+      nickname: effectiveField(body, edit, "nickname"),
+      creator: effectiveField(body, edit, "creator"),
+      character_version: effectiveField(body, edit, "character_version"),
       tags: (edit && Array.isArray(edit.tags)) ? edit.tags : (body ? body.tags : []),
       alternate_greetings: greet ? greet : (body ? body.alternate_greetings : []),
       group_only_greetings: body ? body.group_only_greetings : [],
@@ -15009,6 +15016,21 @@ function Inspector({ history, sendStatus, rec, roots, edit, tagIndex, onPatchEdi
                   borderColor: (edit && edit.fields && edit.fields.name !== undefined) ? "var(--accent-purple)" : "var(--border-subtle)",
                 })} />
             </Field>
+            <div className="card-meta-fields" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
+              {CARD_META_FIELDS.map((f) => (
+                <Field key={f.key} label={f.label}>
+                  <input value={effectiveField(body, edit, f.key) || ""} onChange={(e) => setField(f.key, e.target.value)}
+                    aria-label={f.label} title={f.hint || undefined}
+                    style={Object.assign({}, inputBase, {
+                      fontFamily: "'Outfit', sans-serif",
+                      borderColor: (edit && edit.fields && edit.fields[f.key] !== undefined) ? "var(--accent-purple)" : "var(--border-subtle)",
+                    })} />
+                </Field>
+              ))}
+            </div>
+            <div style={{ fontSize: 10.5, color: "var(--text-muted)", lineHeight: 1.6, margin: "-4px 0 12px" }}>
+              {CARD_META_FIELDS[0].hint} {CARD_META_FIELDS[2].hint}
+            </div>
             {CARD_FIELDS.map((f) => (
               <Field key={f.key} label={f.label}>
                 <EditableText
@@ -15038,13 +15060,13 @@ function Inspector({ history, sendStatus, rec, roots, edit, tagIndex, onPatchEdi
             {greetPreview ? (
               <Fragment>
                 <label style={tinyLabel}>First message</label>
-                <GreetingPreview text={effectiveField(body, edit, "first_mes")} names={{ char: body.nickname || effectiveField(body, edit, "name") || rec.name, user: previewUser }} />
+                <GreetingPreview text={effectiveField(body, edit, "first_mes")} names={{ char: effectiveField(body, edit, "nickname") || effectiveField(body, edit, "name") || rec.name, user: previewUser }} />
                 <label style={Object.assign({}, tinyLabel, { marginTop: 14 })}>Alternate greetings ({greetings.length})</label>
                 {greetings.length === 0 ? <div style={{ fontSize: 11, color: "var(--text-muted)" }}>None.</div> : null}
                 {greetings.map((g, i) => (
                   <div key={i} style={{ marginBottom: 10 }}>
                     <div style={Object.assign({}, monoTiny, { color: "var(--text-muted)", marginBottom: 3 })}>#{i + 1} · {fmtTokens(estimateTokens(g))}</div>
-                    <GreetingPreview text={g} names={{ char: body.nickname || effectiveField(body, edit, "name") || rec.name, user: previewUser }} />
+                    <GreetingPreview text={g} names={{ char: effectiveField(body, edit, "nickname") || effectiveField(body, edit, "name") || rec.name, user: previewUser }} />
                   </div>
                 ))}
                 <div style={{ fontSize: 9.5, color: "var(--text-muted)", lineHeight: 1.5 }}>
