@@ -9,7 +9,7 @@
 const { loadPureRegion } = require("./pure-region");
 const t = require("./harness");
 
-const { mod: V } = loadPureRegion(["missingPrivateFolders", "missingPrivateText", "privateTrashAfterMoves",
+const { mod: V } = loadPureRegion(["missingPrivateFolders", "missingPrivateText", "privateFolderChoices", "privateTrashAfterMoves",
   "nowVisibleToAi", "makeTrashTest", "dirKey", "parseDirKey", "isImportRoot"]);
 
 console.log("\nmissing private folders");
@@ -48,6 +48,33 @@ console.log("\nkept private in the trash");
   const moves = [mv("Noir/a.png", "Noir", "Sci-Fi"), mv("Noir/b.png", "Noir", "Noir/Sub"), mv("Sci-Fi/c.png", "Sci-Fi", "Noir")];
   const was = (r) => isPrivate(r.rootId, r.dir);
   t.eq(V.nowVisibleToAi(moves, was, was), 1, "only a card moved from private to public counts as now visible");
+}
+
+console.log("\nwhere a missing private folder may have gone");
+{
+  const roots = [
+    { id: "r1", name: "Cards", dirs: ["Noir", "Sci-Fi"] },
+    { id: "r2", name: "Archive", dirs: ["Old/Noir", "Misc"] },
+    { id: "imp:x", name: "Imported", mode: "import", dirs: ["A"] },
+    { id: "r3", name: "Empty", dirs: [] },
+  ];
+  const groups = V.privateFolderChoices(roots, ["r1::Sci-Fi"]);
+  t.eq(groups.map((g) => g.rootName), ["Cards", "Archive"], "every linked folder that has folders is offered, not only the one it was in");
+  t.eq(groups[1].dirs, ["Old/Noir", "Misc"], "so a folder moved into another linked folder can be picked");
+  t.eq(groups[0].dirs, ["Noir"], "folders already kept private aren't offered again");
+  t.ok(!groups.some((g) => g.rootId === "imp:x"), "imported folders aren't offered");
+}
+
+console.log("\nthe wording says what each thing does");
+{
+  const fs = require("fs"), path = require("path");
+  const html = fs.readFileSync(path.join(__dirname, "..", "RP_Card_Vault.html"), "utf8");
+  const readme = fs.readFileSync(path.join(__dirname, "..", "README.md"), "utf8");
+  t.ok(/>Stop keeping it private</.test(html) && !/>Forget it</.test(html), "the warning's second button says it stops keeping the folder private");
+  t.ok(/Settings your front end keeps in the card\. A change here alone doesn't mark the card changed\./.test(html), "History says what Other card data is");
+  t.ok(/To keep a folder's cards from the AI, right-click it in the sidebar/.test(html), "the AI panel's privacy notes name private folders");
+  const yours = (readme.split("## Your data")[1] || "").split("\n## ")[0];
+  t.ok(/Keep private from the AI/.test(yours) && /What was sent/.test(yours), "the README's Your data names private folders and What was sent");
 }
 
 t.done();
