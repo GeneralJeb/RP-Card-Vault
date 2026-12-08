@@ -2992,6 +2992,22 @@ function missingPrivateFolders(privateFolders, roots) {
   return out;
 }
 
+/**
+ * Where a missing private folder may have gone, for the warning's picker:
+ * every folder of every linked folder that isn't imported, grouped by linked
+ * folder, leaving out those already kept private. [{ rootId, rootName, dirs }]
+ */
+function privateFolderChoices(roots, privateFolders) {
+  const kept = new Set(privateFolders || []);
+  const out = [];
+  for (const r of roots || []) {
+    if (!r || isImportRoot(r)) continue;
+    const dirs = (r.dirs || []).filter((d) => d && !kept.has(dirKey(r.id, d)));
+    if (dirs.length) out.push({ rootId: r.id, rootName: r.name, dirs });
+  }
+  return out;
+}
+
 /** The warning a missing private folder gets, in the app and in bulk-run confirmations. */
 function missingPrivateText(m) {
   return "Private folder \"" + m.rootName + "/" + m.dir + "\" wasn't found. If you renamed or moved it, its cards are no longer private.";
@@ -12437,10 +12453,9 @@ function WorkspaceModal({ onClose, onToast, initialPath }) {
  * the relay, and your approval.
  */
 /** The lasting warning for a private folder a scan no longer finds, with its two choices. */
-function MissingPrivateFolder({ item, root, privateFolders, onReplace }) {
-  const [pick, setPick] = useState("");
-  const isKey = (d) => (privateFolders || []).indexOf(dirKey(item.rootId, d)) >= 0;
-  const options = ((root && root.dirs) || []).filter((d) => !isKey(d));
+function MissingPrivateFolder({ item, roots, privateFolders, onReplace }) {
+  const [pick, setPick] = useState("");   // the chosen folder's key
+  const groups = privateFolderChoices(roots, privateFolders);
   return (
     <div className="private-missing" role="alert" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", padding: "7px 12px",
       background: acRgba("warm", 0.12), borderBottom: "1px solid var(--border-subtle)", fontSize: 12, color: "var(--text-primary)" }}>
@@ -12448,10 +12463,15 @@ function MissingPrivateFolder({ item, root, privateFolders, onReplace }) {
       <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label="The folder it became"
         style={{ fontSize: 11.5, padding: "3px 6px", background: "var(--bg-input)", color: "var(--text-primary)", border: "1px solid var(--border-subtle)", borderRadius: 4 }}>
         <option value="">Its new folder…</option>
-        {options.map((d) => <option key={d} value={d}>{item.rootName + "/" + d}</option>)}
+        {groups.map((g) => (
+          <optgroup key={g.rootId} label={g.rootName}>
+            {g.dirs.map((d) => <option key={d} value={dirKey(g.rootId, d)}>{g.rootName + "/" + d}</option>)}
+          </optgroup>
+        ))}
       </select>
-      <SmallBtn color="warm" disabled={!pick} onClick={() => onReplace(item.key, dirKey(item.rootId, pick))}>Mark the new folder private</SmallBtn>
-      <SmallBtn color="muted" onClick={() => onReplace(item.key, "")}>Forget it</SmallBtn>
+      <SmallBtn color="warm" disabled={!pick} onClick={() => onReplace(item.key, pick)}>Mark the new folder private</SmallBtn>
+      <SmallBtn color="muted" onClick={() => onReplace(item.key, "")}
+        title={"Stop keeping \"" + item.rootName + "/" + item.dir + "\" private: the warning goes, and so does the folder's mark"}>Stop keeping it private</SmallBtn>
     </div>
   );
 }
@@ -13496,6 +13516,7 @@ function CardHistory({ rec, body, history, locked }) {
   const diffs = (list, labels) => list.map((c) => (
     <div key={c.key} style={{ marginBottom: 10 }}>
       <label style={tinyLabel}>{c.label}</label>
+      {c.minor ? <div className="minor-note" style={note}>Settings your front end keeps in the card. A change here alone doesn't mark the card changed.</div> : null}
       <DiffView before={c.before} after={c.after} labels={labels} />
     </div>
   ));
@@ -16592,6 +16613,9 @@ function AiSettingsModal({ ai, onSave, relay, onSaveEndpoint, onSavePrivacy, onT
         <div style={{ fontSize: 10.5, color: "var(--text-muted)", lineHeight: 1.6, margin: "4px 0 0 36px" }}>
           With OpenRouter, requests go only to providers that say they don't keep or train on prompts (fewer models may be
           available). Other services have their own policies: check them, or use a local model for anything sensitive.
+        </div>
+        <div className="ai-private-folders-note" style={{ fontSize: 10.5, color: "var(--text-muted)", lineHeight: 1.6, margin: "8px 0 0 0" }}>
+          To keep a folder's cards from the AI, right-click it in the sidebar → <strong style={{ color: "var(--text-secondary)" }}>Keep private from the AI</strong>.
         </div>
         <AiSentLog />
       </div>
@@ -20727,7 +20751,7 @@ function App() {
 
             <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
               {missingPrivate.map((m) => (
-                <MissingPrivateFolder key={m.key} item={m} root={roots.find((r) => r.id === m.rootId)}
+                <MissingPrivateFolder key={m.key} item={m} roots={roots}
                   privateFolders={settings.privateFolders} onReplace={replacePrivate} />
               ))}
               {/* toolbar */}

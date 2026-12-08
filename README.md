@@ -60,6 +60,8 @@ Other setups will probably work; these are the ones that have been checked.
 - **Your tags, notes and edits are backed up automatically** into `_vault data` in one of your folders, every day by default, so clearing the browser doesn't lose them.
 - **Nothing is loaded from the internet.** Libraries and fonts ship with the vault.
 - **Card text only leaves your machine if you choose a remote AI endpoint,** and then only what you ask it to work on.
+- **You can keep folders private from the AI.** Right-click a folder → **Keep private from the AI**, and none of its cards is sent to a model or shown to the agent.
+- **You can see exactly what was sent.** ✦ AI panel → **What was sent** lists every request of this session, word for word, with the model and host it went to.
 
 ## More
 
