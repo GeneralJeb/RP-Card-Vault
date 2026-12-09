@@ -12,7 +12,7 @@ const t = require("./harness");
 
 const { mod: V } = loadPureRegion([
   "parseCardBytes", "normalizeCard", "normalizeLorebook", "denormalizeLorebook",
-  "mergeLorebookForSave", "rawCharacterBook", "lorebookDigest", "buildV3Payload", "buildV2Payload", "writeCardIntoPng", "saveCardToFile",
+  "mergeLorebookForSave", "rawJsonChunkText", "makeChunk", "solidPng", "rawCharacterBook", "lorebookDigest", "buildV3Payload", "buildV2Payload", "writeCardIntoPng", "saveCardToFile",
   "makeChunk", "safeFileName", "effectiveLorebook", "cleanLorebook", "cleanLoreEntry", "lorebookPatch", "greetingsPatch", "tagsPatch", "editAfterSave", "cardDateMs", "splitKeyList", "isEdited", "pendingEditCount", "solidPng", "newCardPayload", "placeholderColor", "isPng", "listCardFiles", "backupsToPrune",
   "moveCardTo", "copyIntoRoot", "byteSignature", "sameBytes", "verifiedExactCopies", "makeDupeExcluder", "detectDupes", "planIngest", "planIngestChecked", "unzipEntryLimited", "processCardFile", "scanRoot", "scanImportRoot", "IMPORT_PENDING", "SCAN_HEAD_BYTES", "importRootIdMap", "remapRootSettings", "remapDirKeyed", "absorbRegistration",
   "deleteCardFile", "referenceFolderError", "cardFileLock", "setFolderRolesNow", "agentFolderList",
@@ -180,6 +180,24 @@ async function main() {
     t.ok(res && onDisk.data.description === "A clockmaker who hates being late.", "Save to card writes the edit into the file");
     t.ok(d0.id === 7 && d0.extensions.probability === 80 && d0.case_sensitive === true && V.rawCharacterBook(onDisk.raw).extensions.st_world === "keep me",
       "and the lorebook on disk still has every field it had before");
+  }
+
+  console.log("\na card stored as raw JSON in a PNG text chunk");
+  {
+    const card = { spec: "chara_card_v2", spec_version: "2.0", data: { name: "Zoë 🌙", description: "“quoted” — dash", first_mes: "Hi", extensions: {} } };
+    const png = V.solidPng(1, 1, [0, 0, 0, 255]);
+    const withText = (body) => {
+      const c = V.makeChunk("tEXt", new Uint8Array(Buffer.concat([Buffer.from("chara\0"), body])));
+      const i = png.length - 12;
+      return new Uint8Array(Buffer.concat([Buffer.from(png.subarray(0, i)), Buffer.from(c), Buffer.from(png.subarray(i))]));
+    };
+    const utf8 = await V.parseCardBytes(withText(Buffer.from(JSON.stringify(card), "utf8")), "zoe.png");
+    t.ok(utf8.ok && utf8.data.name === "Zoë 🌙" && utf8.data.description === "“quoted” — dash",
+      "written as UTF-8, its accents, quotes and emoji read back as they were", utf8.ok ? utf8.data.name : utf8.err);
+    const latin = Object.assign({}, card, { data: Object.assign({}, card.data, { name: "Zoë", description: "café" }) });
+    const l1 = await V.parseCardBytes(withText(Buffer.from(JSON.stringify(latin), "latin1")), "zoe.png");
+    t.ok(l1.ok && l1.data.name === "Zoë" && l1.data.description === "café", "written as Latin-1, as the PNG spec says, it still reads right");
+    t.eq(V.rawJsonChunkText('{"a":"plain"}'), '{"a":"plain"}', "plain ASCII is left alone");
   }
 
   console.log("\nSave to card keeps the card fields the vault doesn't model");
