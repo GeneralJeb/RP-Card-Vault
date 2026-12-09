@@ -2,6 +2,31 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-09 — section 1, Card files (second time round)
+
+**Read:** `parseCardBytes` and the PNG text reading (`readPngChunks`, `extractPngText`, `b64ToUtf8`), and the card-file tests. On `dev` at 1.12.0.
+
+**Probes:** a card in each of the following, through `parseCardBytes`:
+- an iTXt chunk, plain and compressed;
+- a zTXt chunk;
+- base64 broken into lines;
+- raw JSON in tEXt, as ASCII, UTF-8 and Latin-1;
+- a `Chara` key with a capital letter;
+- JSON files with a UTF-8 byte-order mark, and in UTF-16.
+
+**Issues:** #95, #103 and #111 (proposal issues). #111's ticked 2, 3 and 4 are built (#112); 1 and 5 aren't ticked. **Own pull requests:** #112, green and conflict-free for a day. A reminder was sent.
+
+**Queued bug:** the Dupes mislabel, unchanged. Still deferred.
+
+**Findings:**
+- **Confirmed: a card stored as raw JSON in a PNG tEXt/zTXt chunk had its non-ASCII text garbled.** The chunk is read as Latin-1, but the tools that write raw JSON write UTF-8, so "Zoë 🌙" read as "ZoÃ« ð", and Save to card would keep it. Fixed in [#113](https://github.com/GeneralJeb/RP-Card-Vault/pull/113) by reading it as UTF-8 when the bytes are valid UTF-8; a spec-correct Latin-1 card still reads right.
+- **Looked at, not bugs:**
+  - **A capitalised `Chara` key isn't read.** Keys are case-sensitive in PNG, and no known tool writes it.
+  - **A UTF-16 JSON card is refused as bad JSON.** Cards are UTF-8 JSON by convention, and the message says it couldn't be read.
+  - iTXt, zTXt and base64 with line breaks all read correctly.
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-12-08 — section 14, Dialogs, Settings and the app's wiring (in part); round 3's proposals 2, 3 and 4 built
 
 **Read (in part):**
