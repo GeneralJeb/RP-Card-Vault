@@ -1668,6 +1668,26 @@ async function main() {
       t.eq(await p.locator(".cardTile").count(), 0, "the vault itself isn't opened");
     };
 
+    await step("a folder whose last subfolder is deleted shows none after a rescan", async () => {
+      await writeFiles(page, "Solo/Onlysub", [["Ola Only.png", cardPng({ name: "Ola Only", description: "Lives in the only subfolder." }, [60, 120, 180])]]);
+      await page.evaluate(() => { window.__pickFolder = "Solo"; });
+      await page.getByRole("button", { name: "Folders", exact: true }).click();
+      await page.getByRole("button", { name: "+ Add folder" }).click();
+      await page.getByText(/Added Solo/).first().waitFor();
+      await page.getByRole("button", { name: "Close", exact: true }).click();
+      const sub = page.getByText("Onlysub", { exact: true });
+      await sub.first().waitFor();
+      t.ok(true, "the subfolder shows in the folder tree");
+      await page.evaluate(async () => (await (await navigator.storage.getDirectory()).getDirectoryHandle("Solo")).removeEntry("Onlysub", { recursive: true }));
+      await page.getByRole("button", { name: "Folders", exact: true }).click();
+      await page.getByRole("button", { name: "Rescan changed" }).click();
+      await page.getByRole("button", { name: "Close", exact: true }).click();
+      for (let i = 0; i < 50 && (await tile("Ola Only").count()); i++) await wait(200);
+      t.eq(await tile("Ola Only").count(), 0, "its card leaves the index");
+      for (let i = 0; i < 30 && (await sub.count()); i++) await wait(200);
+      t.eq(await sub.count(), 0, "and the deleted subfolder is gone from the folder tree");
+    });
+
     if (reloadCrashes) await step("after a reload on a real 153 browser, the notice comes up instead of a crash", async () => {
       await page.reload();
       await checkNotice(page);
