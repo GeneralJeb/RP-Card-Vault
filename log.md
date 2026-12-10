@@ -2,6 +2,26 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-10 — section 2, Scanning and the index (in part)
+
+**Read:**
+- `runScan`: how a finished scan writes its records, and the folder's subfolder list.
+- `scanRoot`'s and the import scan's `dirs`, and the import scan's `needsAttach` path.
+- The browser test's folder steps.
+
+On `dev` at 1.12.0.
+
+**Not read this run:** `listCardFiles`, `reusableRecord`, `assignShortIds`, `dbDelCardRecords`, `probeReads` and the start-up load in detail. They come round again with the rotation.
+
+**Issues:** #95, #103 and #111 (proposal issues), with nothing newly ticked. **Own pull requests:** #112 and #113, both green and conflict-free, waiting a day or more. A reminder was sent.
+
+**Queued bug:** the Dupes mislabel, unchanged. Still deferred.
+
+**Findings:**
+- **Confirmed: deleting every subfolder of a linked folder left them in the folder tree.** `runScan` kept the old subfolder list whenever a scan found none, so a private subfolder among them also missed its "wasn't found" warning. That was the limit noted in #105. Reproduced with a new browser-test step: a folder with one subfolder; the subfolder is deleted and **Rescan changed** is chosen; the card goes but the subfolder stays listed. Fixed in [#114](https://github.com/GeneralJeb/RP-Card-Vault/pull/114): the old list is kept only when the scan didn't look (`needsAttach`).
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-12-09 — section 1, Card files (second time round)
 
 **Read:** `parseCardBytes` and the PNG text reading (`readPngChunks`, `extractPngText`, `b64ToUtf8`), and the card-file tests. On `dev` at 1.12.0.
