@@ -18523,7 +18523,10 @@ function App() {
       setCards((prev) => prev.filter((c) => c.rootId !== root.id).concat(fresh));
       const updated = Object.assign({}, root, {
         lastScan: Date.now(),
-        dirs: res.dirs && res.dirs.length ? res.dirs : (root.dirs || []),
+        // The folders the scan found, even none: a folder whose last subfolder
+        // was deleted has none. Only an imported folder waiting for its files
+        // again (needsAttach) wasn't looked at, and keeps the list it had.
+        dirs: res.needsAttach || !Array.isArray(res.dirs) ? (root.dirs || []) : res.dirs,
       });
       if (await dbHas(STORE_ROOTS, root.id)) {
         await dbPut(STORE_ROOTS, updated);
