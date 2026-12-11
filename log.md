@@ -2,6 +2,34 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-11 — section 3, Duplicates, versions and filing from the inbox
+
+**Read:**
+- `detectDupes`: the exact, content and version groups and their keys;
+- `versionSets` and `versionGroupKey`;
+- `byteSignature` and `SIG_WHOLE_MAX`;
+- `planIngestChecked`;
+- #96's large-card test.
+
+On `dev` at 1.12.0.
+
+**Issues:** #95, #103 and #111 (proposal issues), with nothing newly ticked. **Own pull requests:** #112, #113 and #114, all green and conflict-free, waiting a day or more. A reminder was sent.
+
+**Queued bug, re-checked in its own section:** the Dupes mislabel still holds. Fixing it needs more than one run's bug fix allows (see its `rechecked` note in state.json):
+- the record holds nothing that tells two same-size large files apart;
+- so the fix is either a full-file hash on records over 320 KB, or Dupes checking large exact groups byte for byte, as thinning already does.
+
+Still deferred; thinning is safe meanwhile.
+
+**Findings:**
+- **Looked at, not bugs:**
+  - **Version groups only come back when a genuinely new version joins.** They're keyed by the set of fingerprints, so another copy of a version leaves a dismissed group dismissed.
+  - **Content groups are keyed by fingerprint, exact groups by signature.** Both are stable across rescans.
+  - **Above the text cap, a version group needs a shared fingerprint or a known creator.** Only then are its cards linked.
+- Nothing new found.
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-12-10 — section 2, Scanning and the index (in part)
 
 **Read:**
