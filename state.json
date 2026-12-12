@@ -1,5 +1,5 @@
 {
-  "nextSection": 4,
+  "nextSection": 5,
   "sectionCount": 14,
   "debateRound": 4,
   "proposalIssues": [
@@ -20,7 +20,7 @@
       "number": 115
     }
   ],
-  "lastRun": "2026-12-11",
+  "lastRun": "2026-12-12",
   "queued": [
     {
       "found": "2026-11-27",
@@ -28,7 +28,7 @@
       "title": "Dupes lists a big card and its same-size edit as Exact copies",
       "what": "detectDupes groups by byteSignature alone, which samples files over 320 KB, so two different same-size versions of a large card (an edited JSON card, say) are listed under Exact copies, whose hint says they're literally the same file. Thinning is safe: verifiedExactCopies leaves the different one alone. But the view says something untrue.",
       "reproduce": "Make two JSON cards over 320 KB that differ only in a same-length edit about 300 KB in (see #96's test). Run processCardFile on each, then detectDupes([a, b]): one exact group, and wastedBytes counts the second file.",
-      "rechecked": "2026-12-11: still holds on dev 1.12.0. Looked at fixing it in section 3's run: the record has nothing that tells the two files apart (in the reproduction they differ only in Personality, so fp, token counts and the minhash text signature all match). A real fix needs either a full-file hash stored on records over SIG_WHOLE_MAX (a record-format change; old records would need a rescan to be grouped with new ones) or the Dupes view checking large exact groups byte for byte, as thinning already does (verifiedExactCopies). Still deferred: thinning is safe, and either fix is bigger than one run's bug fix."
+      "rechecked": "2026-12-12: unchanged on dev 1.12.0. Still deferred (see the 2026-12-11 note on what a fix needs)."
     }
   ],
   "requests": [],

@@ -2,6 +2,27 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-12 — section 4, Folders, moves, trash and renames (in part)
+
+**Read:**
+- `safeFileName` and its callers: renames, Save as and Copy to, exported JSON, Ingest's creator and first-tag folders, and asset names;
+- `planRename`;
+- the vault's three Windows device-name checks: `safeFileName`, `safeArchivePath` and `serve.js`'s workspace check.
+
+On `dev` at 1.12.0.
+
+**Not read this run:** `moveCardTo`, `copyIntoRoot`, `deleteCardFile`, `renameCardFile`, `referenceFolderError` and the trash in detail (checked on 2026-11-28). They come round again with the rotation.
+
+**Issues:** #95, #103, #111 and #115 (proposal issues). #115 (round 4) is new, with no ticks; nothing new is ticked elsewhere. **Own pull requests:** #112, #113 and #114, all green and conflict-free, waiting a day or more. A reminder was sent.
+
+**Queued bug:** the Dupes mislabel, unchanged. Still deferred.
+
+**Findings:**
+- **Confirmed: names starting with a Windows device name and a dot weren't made safe.** `safeFileName` only caught a name that was exactly `CON`, `AUX` and so on. So "Aux. The Wanderer" or a creator folder "Con.Artist", which Windows reads as the device, couldn't be written there. The archive and workspace checks already had the right rule. Reproduced with `safeFileName` on those names. Fixed in [#116](https://github.com/GeneralJeb/RP-Card-Vault/pull/116), with the superscript COM¹/LPT³ forms as well.
+- **Looked at, not bugs:** `planRename` keeps names that don't change before handing out " (2)", and compares case-insensitively per folder.
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-12-11 — section 3, Duplicates, versions and filing from the inbox
 
 **Read:**
