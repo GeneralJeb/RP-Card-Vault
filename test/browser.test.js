@@ -1292,6 +1292,25 @@ async function main() {
       t.ok(saved.some((x) => /^u-[a-z0-9-]+:Only the default picture.$/.test(x)), "the card has the flag, with its note", saved);
     });
 
+    await step("the flag dialog links to Your own flags in Settings", async () => {
+      await tile("Bram Lighthouse").click({ button: "right" });
+      await page.getByText(/^Flag this card/).hover();
+      await page.getByText("Needs art", { exact: true }).last().click();
+      await page.getByPlaceholder("What's missing?").waitFor();
+      await page.getByRole("button", { name: "Make your own flags in Settings" }).click();
+      await page.locator(".flag-own-link").waitFor({ state: "detached" });
+      const heading = page.locator("#settings-own-flags");
+      await heading.waitFor();
+      let shown = false;
+      for (let i = 0; i < 30 && !shown; i++) {
+        shown = await heading.evaluate((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; });
+        if (!shown) await wait(100);
+      }
+      t.ok(shown, "it closes the flag dialog and opens Settings at Your own flags");
+      await page.getByRole("button", { name: "Close", exact: true }).click();
+      await heading.waitFor({ state: "detached" });
+    });
+
     await step("a vault archive is exported with a password, and restored into a new folder", async () => {
       await page.evaluate(() => { window.__saveAs = "Out/vault.zip"; });
       await page.getByRole("button", { name: "⚙" }).first().click();
@@ -1667,6 +1686,26 @@ async function main() {
       t.ok(await p.getByText(/^(edge|chrome|opera):\/\/(settings\/help|update)$/).isVisible(), "and says how to update the browser");
       t.eq(await p.locator(".cardTile").count(), 0, "the vault itself isn't opened");
     };
+
+    await step("a folder whose last subfolder is deleted shows none after a rescan", async () => {
+      await writeFiles(page, "Solo/Onlysub", [["Ola Only.png", cardPng({ name: "Ola Only", description: "Lives in the only subfolder." }, [60, 120, 180])]]);
+      await page.evaluate(() => { window.__pickFolder = "Solo"; });
+      await page.getByRole("button", { name: "Folders", exact: true }).click();
+      await page.getByRole("button", { name: "+ Add folder" }).click();
+      await page.getByText(/Added Solo/).first().waitFor();
+      await page.getByRole("button", { name: "Close", exact: true }).click();
+      const sub = page.getByText("Onlysub", { exact: true });
+      await sub.first().waitFor();
+      t.ok(true, "the subfolder shows in the folder tree");
+      await page.evaluate(async () => (await (await navigator.storage.getDirectory()).getDirectoryHandle("Solo")).removeEntry("Onlysub", { recursive: true }));
+      await page.getByRole("button", { name: "Folders", exact: true }).click();
+      await page.getByRole("button", { name: "Rescan changed" }).click();
+      await page.getByRole("button", { name: "Close", exact: true }).click();
+      for (let i = 0; i < 50 && (await tile("Ola Only").count()); i++) await wait(200);
+      t.eq(await tile("Ola Only").count(), 0, "its card leaves the index");
+      for (let i = 0; i < 30 && (await sub.count()); i++) await wait(200);
+      t.eq(await sub.count(), 0, "and the deleted subfolder is gone from the folder tree");
+    });
 
     if (reloadCrashes) await step("after a reload on a real 153 browser, the notice comes up instead of a crash", async () => {
       await page.reload();

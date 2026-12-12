@@ -12,7 +12,7 @@ const t = require("./harness");
 
 const { mod: V } = loadPureRegion([
   "parseCardBytes", "normalizeCard", "normalizeLorebook", "denormalizeLorebook",
-  "mergeLorebookForSave", "rawCharacterBook", "lorebookDigest", "buildV3Payload", "buildV2Payload", "writeCardIntoPng", "saveCardToFile",
+  "mergeLorebookForSave", "rawJsonChunkText", "makeChunk", "solidPng", "rawCharacterBook", "lorebookDigest", "buildV3Payload", "buildV2Payload", "writeCardIntoPng", "saveCardToFile",
   "makeChunk", "safeFileName", "effectiveLorebook", "cleanLorebook", "cleanLoreEntry", "lorebookPatch", "greetingsPatch", "tagsPatch", "editAfterSave", "cardDateMs", "splitKeyList", "isEdited", "pendingEditCount", "solidPng", "newCardPayload", "placeholderColor", "isPng", "listCardFiles", "backupsToPrune",
   "moveCardTo", "copyIntoRoot", "byteSignature", "sameBytes", "verifiedExactCopies", "makeDupeExcluder", "detectDupes", "planIngest", "planIngestChecked", "unzipEntryLimited", "processCardFile", "scanRoot", "scanImportRoot", "IMPORT_PENDING", "SCAN_HEAD_BYTES", "importRootIdMap", "remapRootSettings", "remapDirKeyed", "absorbRegistration",
   "deleteCardFile", "referenceFolderError", "cardFileLock", "setFolderRolesNow", "agentFolderList",
@@ -180,6 +180,43 @@ async function main() {
     t.ok(res && onDisk.data.description === "A clockmaker who hates being late.", "Save to card writes the edit into the file");
     t.ok(d0.id === 7 && d0.extensions.probability === 80 && d0.case_sensitive === true && V.rawCharacterBook(onDisk.raw).extensions.st_world === "keep me",
       "and the lorebook on disk still has every field it had before");
+  }
+
+  console.log("\na card stored as raw JSON in a PNG text chunk");
+  {
+    const card = { spec: "chara_card_v2", spec_version: "2.0", data: { name: "Zoë 🌙", description: "“quoted” — dash", first_mes: "Hi", extensions: {} } };
+    const png = V.solidPng(1, 1, [0, 0, 0, 255]);
+    const withText = (body) => {
+      const c = V.makeChunk("tEXt", new Uint8Array(Buffer.concat([Buffer.from("chara\0"), body])));
+      const i = png.length - 12;
+      return new Uint8Array(Buffer.concat([Buffer.from(png.subarray(0, i)), Buffer.from(c), Buffer.from(png.subarray(i))]));
+    };
+    const utf8 = await V.parseCardBytes(withText(Buffer.from(JSON.stringify(card), "utf8")), "zoe.png");
+    t.ok(utf8.ok && utf8.data.name === "Zoë 🌙" && utf8.data.description === "“quoted” — dash",
+      "written as UTF-8, its accents, quotes and emoji read back as they were", utf8.ok ? utf8.data.name : utf8.err);
+    const latin = Object.assign({}, card, { data: Object.assign({}, card.data, { name: "Zoë", description: "café" }) });
+    const l1 = await V.parseCardBytes(withText(Buffer.from(JSON.stringify(latin), "latin1")), "zoe.png");
+    t.ok(l1.ok && l1.data.name === "Zoë" && l1.data.description === "café", "written as Latin-1, as the PNG spec says, it still reads right");
+    t.eq(V.rawJsonChunkText('{"a":"plain"}'), '{"a":"plain"}', "plain ASCII is left alone");
+  }
+
+  console.log("\nSave to card writes an edited creator, version and nickname");
+  {
+    const fsys = memFs("Scratch");
+    const first = V.writeCardIntoPng(PNG_1PX, ORIGINAL, V.buildV2Payload(ORIGINAL));
+    fsys.put("ada.png", first);
+    const parsed = await V.parseCardBytes(first, "ada.png");
+    const rec = { id: "r:ada.png", rootId: "r", rel: "ada.png", dir: "", file: "ada.png", ext: "png" };
+    const edit = { fields: { creator: "Someone New", character_version: "2.1", nickname: "Ada-chan" } };
+    await V.saveCardToFile(rec, parsed.data, edit, [{ id: "r", name: "Scratch", handle: fsys.handle }], { backup: false });
+    const onDisk = await V.parseCardBytes(fsys.get("ada.png"), "ada.png");
+    t.eq([onDisk.data.creator, onDisk.data.character_version, onDisk.data.nickname], ["Someone New", "2.1", "Ada-chan"],
+      "all three are in the file after Save to card, and read back");
+    t.eq(onDisk.data.description, parsed.data.description, "and the rest of the card is as it was");
+    const v3 = V.buildV3Payload(parsed.data, edit);
+    t.ok(v3.data.nickname === "Ada-chan" && !("nickname" in V.buildV2Payload(v3).data) && V.buildV2Payload(v3).data.creator === "Someone New",
+      "a V2 copy keeps the creator but leaves out the nickname, which V2 doesn't have");
+    t.eq(V.buildV3Payload(parsed.data, null).data.creator, parsed.data.creator, "with no edit, the file's own creator is kept");
   }
 
   console.log("\nSave to card keeps the card fields the vault doesn't model");
@@ -1296,6 +1333,9 @@ async function main() {
     // Names a card can't safely have on disk.
     t.eq(["CON", "nul", "Com1", "LPT9", "Ada.", "Ada  ", "a/b:c", "  "].map(V.safeFileName),
       ["_CON", "_nul", "_Com1", "_LPT9", "Ada", "Ada", "a_b_c", "card"], "file names never become Windows devices or lose a trailing dot");
+    t.eq(["Aux. The Wanderer", "con.artist", "Nul.Void", "COM¹", "Lpt³.x", "Connie", "Auxiliary", "Com10"].map(V.safeFileName),
+      ["_Aux. The Wanderer", "_con.artist", "_Nul.Void", "_COM¹", "_Lpt³.x", "Connie", "Auxiliary", "Com10"],
+      "nor does a name that starts with a device name and a dot (Windows reads \"aux.anything\" as AUX), while names that only begin with the letters stay");
   }
 
   console.log("\nodd card files that should still read");
