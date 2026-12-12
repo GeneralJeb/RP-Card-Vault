@@ -244,6 +244,13 @@ const ROOT_ROLES = {
 
 const CARD_EXTS = ["png", "apng", "json", "charx"];
 
+// The short fields edited under Name in the inspector, as Name is.
+const CARD_META_FIELDS = [
+  { key: "creator",           label: "Creator",  hint: "Dupes and Ingest group a card's versions by its name and creator, so a new creator can move it into or out of a group." },
+  { key: "character_version", label: "Version",  hint: "" },
+  { key: "nickname",          label: "Nickname", hint: "What {{char}} becomes in a front end, if it isn't the name. A V2 copy leaves it out: V2 has no such field." },
+];
+
 // Fields we surface in the inspector, in display order.
 const CARD_FIELDS = [
   { key: "description",              label: "Description",               big: true,  weighty: true },
@@ -2992,6 +2999,22 @@ function missingPrivateFolders(privateFolders, roots) {
   return out;
 }
 
+/**
+ * Where a missing private folder may have gone, for the warning's picker:
+ * every folder of every linked folder that isn't imported, grouped by linked
+ * folder, leaving out those already kept private. [{ rootId, rootName, dirs }]
+ */
+function privateFolderChoices(roots, privateFolders) {
+  const kept = new Set(privateFolders || []);
+  const out = [];
+  for (const r of roots || []) {
+    if (!r || isImportRoot(r)) continue;
+    const dirs = (r.dirs || []).filter((d) => d && !kept.has(dirKey(r.id, d)));
+    if (dirs.length) out.push({ rootId: r.id, rootName: r.name, dirs });
+  }
+  return out;
+}
+
 /** The warning a missing private folder gets, in the app and in bulk-run confirmations. */
 function missingPrivateText(m) {
   return "Private folder \"" + m.rootName + "/" + m.dir + "\" wasn't found. If you renamed or moved it, its cards are no longer private.";
@@ -4068,9 +4091,9 @@ function buildV3Payload(body, edit, rawBook, raw) {
     spec_version: "3.0",
     data: Object.assign(unmodelledCardFields(raw), {
       name: effectiveField(body, edit, "name") || (body && body.name) || "",
-      nickname: body ? body.nickname : "",
-      creator: body ? body.creator : "",
-      character_version: body ? body.character_version : "",
+      nickname: effectiveField(body, edit, "nickname"),
+      creator: effectiveField(body, edit, "creator"),
+      character_version: effectiveField(body, edit, "character_version"),
       tags: (edit && Array.isArray(edit.tags)) ? edit.tags : (body ? body.tags : []),
       alternate_greetings: greet ? greet : (body ? body.alternate_greetings : []),
       group_only_greetings: body ? body.group_only_greetings : [],
@@ -12437,10 +12460,9 @@ function WorkspaceModal({ onClose, onToast, initialPath }) {
  * the relay, and your approval.
  */
 /** The lasting warning for a private folder a scan no longer finds, with its two choices. */
-function MissingPrivateFolder({ item, root, privateFolders, onReplace }) {
-  const [pick, setPick] = useState("");
-  const isKey = (d) => (privateFolders || []).indexOf(dirKey(item.rootId, d)) >= 0;
-  const options = ((root && root.dirs) || []).filter((d) => !isKey(d));
+function MissingPrivateFolder({ item, roots, privateFolders, onReplace }) {
+  const [pick, setPick] = useState("");   // the chosen folder's key
+  const groups = privateFolderChoices(roots, privateFolders);
   return (
     <div className="private-missing" role="alert" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", padding: "7px 12px",
       background: acRgba("warm", 0.12), borderBottom: "1px solid var(--border-subtle)", fontSize: 12, color: "var(--text-primary)" }}>
@@ -12448,10 +12470,15 @@ function MissingPrivateFolder({ item, root, privateFolders, onReplace }) {
       <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label="The folder it became"
         style={{ fontSize: 11.5, padding: "3px 6px", background: "var(--bg-input)", color: "var(--text-primary)", border: "1px solid var(--border-subtle)", borderRadius: 4 }}>
         <option value="">Its new folder…</option>
-        {options.map((d) => <option key={d} value={d}>{item.rootName + "/" + d}</option>)}
+        {groups.map((g) => (
+          <optgroup key={g.rootId} label={g.rootName}>
+            {g.dirs.map((d) => <option key={d} value={dirKey(g.rootId, d)}>{g.rootName + "/" + d}</option>)}
+          </optgroup>
+        ))}
       </select>
-      <SmallBtn color="warm" disabled={!pick} onClick={() => onReplace(item.key, dirKey(item.rootId, pick))}>Mark the new folder private</SmallBtn>
-      <SmallBtn color="muted" onClick={() => onReplace(item.key, "")}>Forget it</SmallBtn>
+      <SmallBtn color="warm" disabled={!pick} onClick={() => onReplace(item.key, pick)}>Mark the new folder private</SmallBtn>
+      <SmallBtn color="muted" onClick={() => onReplace(item.key, "")}
+        title={"Stop keeping \"" + item.rootName + "/" + item.dir + "\" private: the warning goes, and so does the folder's mark"}>Stop keeping it private</SmallBtn>
     </div>
   );
 }
@@ -13496,6 +13523,7 @@ function CardHistory({ rec, body, history, locked }) {
   const diffs = (list, labels) => list.map((c) => (
     <div key={c.key} style={{ marginBottom: 10 }}>
       <label style={tinyLabel}>{c.label}</label>
+      {c.minor ? <div className="minor-note" style={note}>Settings your front end keeps in the card. A change here alone doesn't mark the card changed.</div> : null}
       <DiffView before={c.before} after={c.after} labels={labels} />
     </div>
   ));
@@ -14988,6 +15016,21 @@ function Inspector({ history, sendStatus, rec, roots, edit, tagIndex, onPatchEdi
                   borderColor: (edit && edit.fields && edit.fields.name !== undefined) ? "var(--accent-purple)" : "var(--border-subtle)",
                 })} />
             </Field>
+            <div className="card-meta-fields" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
+              {CARD_META_FIELDS.map((f) => (
+                <Field key={f.key} label={f.label}>
+                  <input value={effectiveField(body, edit, f.key) || ""} onChange={(e) => setField(f.key, e.target.value)}
+                    aria-label={f.label} title={f.hint || undefined}
+                    style={Object.assign({}, inputBase, {
+                      fontFamily: "'Outfit', sans-serif",
+                      borderColor: (edit && edit.fields && edit.fields[f.key] !== undefined) ? "var(--accent-purple)" : "var(--border-subtle)",
+                    })} />
+                </Field>
+              ))}
+            </div>
+            <div style={{ fontSize: 10.5, color: "var(--text-muted)", lineHeight: 1.6, margin: "-4px 0 12px" }}>
+              {CARD_META_FIELDS[0].hint} {CARD_META_FIELDS[2].hint}
+            </div>
             {CARD_FIELDS.map((f) => (
               <Field key={f.key} label={f.label}>
                 <EditableText
@@ -15017,13 +15060,13 @@ function Inspector({ history, sendStatus, rec, roots, edit, tagIndex, onPatchEdi
             {greetPreview ? (
               <Fragment>
                 <label style={tinyLabel}>First message</label>
-                <GreetingPreview text={effectiveField(body, edit, "first_mes")} names={{ char: body.nickname || effectiveField(body, edit, "name") || rec.name, user: previewUser }} />
+                <GreetingPreview text={effectiveField(body, edit, "first_mes")} names={{ char: effectiveField(body, edit, "nickname") || effectiveField(body, edit, "name") || rec.name, user: previewUser }} />
                 <label style={Object.assign({}, tinyLabel, { marginTop: 14 })}>Alternate greetings ({greetings.length})</label>
                 {greetings.length === 0 ? <div style={{ fontSize: 11, color: "var(--text-muted)" }}>None.</div> : null}
                 {greetings.map((g, i) => (
                   <div key={i} style={{ marginBottom: 10 }}>
                     <div style={Object.assign({}, monoTiny, { color: "var(--text-muted)", marginBottom: 3 })}>#{i + 1} · {fmtTokens(estimateTokens(g))}</div>
-                    <GreetingPreview text={g} names={{ char: body.nickname || effectiveField(body, edit, "name") || rec.name, user: previewUser }} />
+                    <GreetingPreview text={g} names={{ char: effectiveField(body, edit, "nickname") || effectiveField(body, edit, "name") || rec.name, user: previewUser }} />
                   </div>
                 ))}
                 <div style={{ fontSize: 9.5, color: "var(--text-muted)", lineHeight: 1.5 }}>
@@ -16288,7 +16331,7 @@ function FlagGroups({ flags, onEdit, onRemove }) {
 }
 
 /** Pick a flag and give a reason. */
-function FlagModal({ count, initialKey, initialNote, editing, onClose, onApply }) {
+function FlagModal({ count, initialKey, initialNote, editing, onClose, onApply, onOpenOwnFlags }) {
   const [key, setKey] = useState(initialKey || FLAG_PRESETS[0].key);
   const [note, setNote] = useState(initialNote || "");
   const def = flagDef(key);
@@ -16335,6 +16378,13 @@ function FlagModal({ count, initialKey, initialNote, editing, onClose, onApply }
           onKeyDown={(e) => { if (e.key === "Enter") { onApply(key, note); onClose(); } }}
           style={Object.assign({}, inputBase, { fontFamily: "'Outfit', sans-serif" })} />
       </Field>
+      {onOpenOwnFlags ? (
+        <div className="flag-own-link" style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 4 }}>
+          Missing a flag?{" "}
+          <button type="button" onClick={onOpenOwnFlags} style={{ background: "none", border: "none", padding: 0, cursor: "pointer",
+            color: "var(--accent-cyan)", textDecoration: "underline", fontSize: 11, fontFamily: "'Outfit', sans-serif" }}>Make your own flags in Settings</button>
+        </div>
+      ) : null}
     </Modal>
   );
 }
@@ -16592,6 +16642,9 @@ function AiSettingsModal({ ai, onSave, relay, onSaveEndpoint, onSavePrivacy, onT
         <div style={{ fontSize: 10.5, color: "var(--text-muted)", lineHeight: 1.6, margin: "4px 0 0 36px" }}>
           With OpenRouter, requests go only to providers that say they don't keep or train on prompts (fewer models may be
           available). Other services have their own policies: check them, or use a local model for anything sensitive.
+        </div>
+        <div className="ai-private-folders-note" style={{ fontSize: 10.5, color: "var(--text-muted)", lineHeight: 1.6, margin: "8px 0 0 0" }}>
+          To keep a folder's cards from the AI, right-click it in the sidebar → <strong style={{ color: "var(--text-secondary)" }}>Keep private from the AI</strong>.
         </div>
         <AiSentLog />
       </div>
@@ -17285,8 +17338,13 @@ function ArchiveBox({ onExport, onOpen, onRestore, onToast }) {
   );
 }
 
-function SettingsModal({ storageKept, settings, onSave, onClose, onToast, onHardReset, onExportVault, onImportVault, cardCount, trashOptions, destStatus, onConnectDest, onDisconnectDest, onBackupNow, lastAutoBackup, flagUsage, problemLogInfo, onExportArchive, onOpenArchive, onRestoreArchive }) {
+function SettingsModal({ scrollTo, storageKept, settings, onSave, onClose, onToast, onHardReset, onExportVault, onImportVault, cardCount, trashOptions, destStatus, onConnectDest, onDisconnectDest, onBackupNow, lastAutoBackup, flagUsage, problemLogInfo, onExportArchive, onOpenArchive, onRestoreArchive }) {
   const importRef = useRef(null);
+  // Opened from somewhere that wants one section (the flag dialog's link to Your own flags).
+  useEffect(() => {
+    const el = scrollTo ? document.getElementById("settings-" + scrollTo) : null;
+    if (el) el.scrollIntoView({ block: "start" });
+  }, [scrollTo]);
   return (
     <Modal title="Settings" icon={"⚙"} width={640} onClose={onClose}
       subtitle={APP_NAME + " v" + APP_VERSION + " · " + fmtNum(cardCount) + " cards indexed"}>
@@ -17395,7 +17453,7 @@ function SettingsModal({ storageKept, settings, onSave, onClose, onToast, onHard
 
       <div style={{ height: 1, background: "var(--border-subtle)", margin: "16px 0" }} />
 
-      <label style={tinyLabel}>Your own flags</label>
+      <label id="settings-own-flags" style={tinyLabel}>Your own flags</label>
       <div style={{ fontSize: 11, color: "var(--text-muted)", lineHeight: 1.7, marginBottom: 8 }}>
         Flags beside the built-in ones (Needs editing, To review and so on). They appear wherever flags do, and the
         agent can suggest them: tell it what each one is for and when to use it.
@@ -17627,6 +17685,7 @@ function App() {
   const [selection, setSelection] = useState(new Set());
   const [focusId, setFocusId] = useState(null);
   const [modal, setModal] = useState(null);
+  const [settingsAt, setSettingsAt] = useState("");   // the Settings section to open at, when it was asked for
   const [toast, setToast] = useState(null);
   const [scan, setScan] = useState({ running: false, done: 0, total: 0, label: "", rootName: "" });
   // The deep hits, with the query they are for: { q, ids }.
@@ -20727,7 +20786,7 @@ function App() {
 
             <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
               {missingPrivate.map((m) => (
-                <MissingPrivateFolder key={m.key} item={m} root={roots.find((r) => r.id === m.rootId)}
+                <MissingPrivateFolder key={m.key} item={m} roots={roots}
                   privateFolders={settings.privateFolders} onReplace={replacePrivate} />
               ))}
               {/* toolbar */}
@@ -20933,6 +20992,7 @@ function App() {
       {flagModal ? (
         <FlagModal count={flagModal.ids.length} initialKey={flagModal.key} initialNote={flagModal.note} editing={flagModal.index != null}
           onClose={() => setFlagModal(null)}
+          onOpenOwnFlags={() => { setFlagModal(null); setSettingsAt("own-flags"); setModal("settings"); }}
           onApply={(key, note) => setFlag(flagModal.ids, key, note, flagModal.index)} />
       ) : null}
 
@@ -20955,7 +21015,7 @@ function App() {
       ) : null}
 
       {modal === "settings" ? (
-        <SettingsModal settings={settings} onSave={patchSettings} onClose={() => setModal(null)} storageKept={storageKept}
+        <SettingsModal settings={settings} onSave={patchSettings} onClose={() => { setModal(null); setSettingsAt(""); }} storageKept={storageKept} scrollTo={settingsAt}
           onToast={showToast} onHardReset={hardReset} onExportVault={exportVault}
           onImportVault={importVault} cardCount={cards.length} trashOptions={moveTargets}
           destStatus={destStatus} onConnectDest={connectDest} onDisconnectDest={disconnectDest}
