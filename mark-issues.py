@@ -49,13 +49,13 @@ for pi in s["proposalIssues"]:
         else:
             waiting += 1; out.append(f"  {TAG} 🔨 **Built in #{b}, waiting for you to merge it**")
     if waiting:
-        top = f"{TOP}**Status:** {ticked - waiting} of {ticked} ticked proposals are merged; {waiting} still to come (see the lines under each). Keep this issue open until they're in."
+        top = f"{TOP}**Don't close this issue yet:** {waiting} of the {ticked} ticked proposals {'isn' if waiting == 1 else 'aren'}'t built and merged into `dev` yet (the line under each says where it's up to). This line will tell you when you can close it."
     elif merged_unrel:
-        top = f"{TOP}**Status:** everything ticked is built and merged into `dev`, and goes out in the next release. You can close this issue once you've finished ticking: anything unticked is then taken as declined."
+        top = f"{TOP}**You can close this issue:** every ticked proposal is built and merged into `dev`, and goes out in the next release. Close it once you've finished ticking; anything left unticked is then taken as declined."
     elif ticked:
-        top = f"{TOP}**Status:** everything ticked is built, merged and released." + ("" if closed else " You can close this issue.")
+        top = f"{TOP}" + ("**Done:** every ticked proposal is built, merged and released." if closed else "**You can close this issue:** every ticked proposal is built, merged and released.")
     else:
-        top = f"{TOP}**Status:** nothing ticked yet."
+        top = f"{TOP}**Nothing ticked yet.** Tick the proposals you want built; the next daily check builds them."
     new = top + "\n\n" + "\n".join(out)
     print(f"===== #{n}: {top[len(TOP):]}")
     for l in out:
