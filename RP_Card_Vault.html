@@ -1188,9 +1188,10 @@ function baseName(name) {
 function safeFileName(s) {
   let n = String(s || "card").replace(/[\\/:*?"<>|\x00-\x1F]/g, "_").replace(/\s+/g, " ").trim().slice(0, 120);
   // Windows drops trailing dots and spaces, and CON, NUL, COM1 and the like are
-  // devices whatever comes after them.
+  // devices whatever comes after them: "Aux. The Wanderer.png" is the AUX device
+  // as much as "aux.png" is, so a name that starts with one and a dot is changed too.
   n = n.replace(/[. ]+$/, "");
-  if (/^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i.test(n)) n = "_" + n;
+  if (/^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\.|$)/i.test(n)) n = "_" + n;
   return n || "card";
 }
 

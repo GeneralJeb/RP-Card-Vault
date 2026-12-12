@@ -1296,6 +1296,9 @@ async function main() {
     // Names a card can't safely have on disk.
     t.eq(["CON", "nul", "Com1", "LPT9", "Ada.", "Ada  ", "a/b:c", "  "].map(V.safeFileName),
       ["_CON", "_nul", "_Com1", "_LPT9", "Ada", "Ada", "a_b_c", "card"], "file names never become Windows devices or lose a trailing dot");
+    t.eq(["Aux. The Wanderer", "con.artist", "Nul.Void", "COM¹", "Lpt³.x", "Connie", "Auxiliary", "Com10"].map(V.safeFileName),
+      ["_Aux. The Wanderer", "_con.artist", "_Nul.Void", "_COM¹", "_Lpt³.x", "Connie", "Auxiliary", "Com10"],
+      "nor does a name that starts with a device name and a dot (Windows reads \"aux.anything\" as AUX), while names that only begin with the letters stay");
   }
 
   console.log("\nodd card files that should still read");
