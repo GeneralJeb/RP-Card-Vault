@@ -2,6 +2,28 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-13 — round 4's proposals 2, 4 and 5 built; section 5 not read
+
+On `dev` at 1.12.0, with #112, #113, #114 and #116 merged on 2026-12-12. The owner closed #111.
+
+**Issues:** #115 (round 4) has proposals 2, 4 and 5 ticked; 1 and 3 aren't. **Own pull requests:** none open at the start.
+
+**Features built:** round 4's proposals 2, 4 and 5 from #115 went into [#118](https://github.com/GeneralJeb/RP-Card-Vault/pull/118), one commit each with its own tests. The notes are in `changes/feature-round-4.md`.
+- **Proposal 2:** Find similar cards uses the stored wording signatures (`similarItemsFromRecords`).
+- **Proposal 4:** Version drift's clearing offers to bring the older versions' vault-only things to the one kept (`versionCarryPlan` and a dialog). A browser step covers it end to end.
+- **Proposal 5:** the cdnjs fallback and the CDN in the page's security policy are gone. Checked in a real browser with a lib file removed: the message shows, and nothing is requested from another host.
+
+**Section 5 (edits, Save to card, backups and history) wasn't read:** this run's time went on the three proposals. `nextSection` stays at 5, so it isn't skipped.
+
+**Noted from #115's panel, for later runs** (reports to check, not yet reproduced):
+- Dupes counting Reference-folder copies in "Trash redundant" and "Delete redundant";
+- Ingest's warning and counts being out of date with "Move source to _ingested/";
+- CI testing on Node 20, which is past its end of life.
+
+**Proposal issues' status lines:** refreshed with `mark-issues.py` at the end of the run (step 5a).
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-12-12 — section 4, Folders, moves, trash and renames (in part)
 
 **Read:**

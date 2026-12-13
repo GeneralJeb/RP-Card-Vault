@@ -20,7 +20,7 @@
       "number": 115
     }
   ],
-  "lastRun": "2026-12-12",
+  "lastRun": "2026-12-13",
   "queued": [
     {
       "found": "2026-11-27",
@@ -28,7 +28,7 @@
       "title": "Dupes lists a big card and its same-size edit as Exact copies",
       "what": "detectDupes groups by byteSignature alone, which samples files over 320 KB, so two different same-size versions of a large card (an edited JSON card, say) are listed under Exact copies, whose hint says they're literally the same file. Thinning is safe: verifiedExactCopies leaves the different one alone. But the view says something untrue.",
       "reproduce": "Make two JSON cards over 320 KB that differ only in a same-length edit about 300 KB in (see #96's test). Run processCardFile on each, then detectDupes([a, b]): one exact group, and wastedBytes counts the second file.",
-      "rechecked": "2026-12-12: unchanged on dev 1.12.0. Still deferred (see the 2026-12-11 note on what a fix needs)."
+      "rechecked": "2026-12-13: unchanged on dev. Still deferred (see the 2026-12-11 note on what a fix needs)."
     }
   ],
   "requests": [],
@@ -92,6 +92,24 @@
       "item": 4,
       "title": "Edit a card's creator, version and nickname",
       "pr": 112
+    },
+    {
+      "round": 4,
+      "item": 2,
+      "title": "Dupes \u2192 Similar text uses the wording signatures the vault already keeps",
+      "pr": 118
+    },
+    {
+      "round": 4,
+      "item": 4,
+      "title": "Clearing a Version drift group can bring the older versions' notes, tags, rating and flags to the one you keep",
+      "pr": 118
+    },
+    {
+      "round": 4,
+      "item": 5,
+      "title": "Remove the internet fallback, so the page never loads anything from outside",
+      "pr": 118
     }
   ]
 }
