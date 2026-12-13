@@ -1452,8 +1452,7 @@ async function handleBridge(req, res, url) {
      an image or a script.
    - The page's Content-Security-Policy keeps its requests and images on this
      address, so even injected script couldn't post your cards elsewhere
-     with fetch() or an <img>. Scripts come from here (lib/) and, as a
-     fallback, cdnjs only; inline
+     with fetch() or an <img>. Scripts come only from here (lib/); inline
      script has to stay allowed, as Babel compiles the app in the page.
    ══════════════════════════════════════════════════════════════════════ */
 
@@ -1489,7 +1488,7 @@ const STATIC_FILES = {
 
 const PAGE_CSP = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com",
+  "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self'",
   "img-src 'self' blob: data:",

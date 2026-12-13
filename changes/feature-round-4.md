@@ -10,3 +10,9 @@
   versions hold and offers to bring it to the one you keep (ticked; untick to
   leave it). Tags and flags are pooled, notes joined, and the higher rating
   kept. Unsaved edits stay with their own version.
+- **The page never loads anything from the internet.** When a file in the
+  `lib` folder was missing, the page used to fetch React, Babel or JSZip from
+  a CDN instead. That fallback is gone, and the page's security policy no
+  longer allows any outside address. A missing `lib` folder now stops the page
+  with "The lib folder is missing next to RP_Card_Vault.html. Download the
+  full release and copy the whole folder."
