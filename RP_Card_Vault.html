@@ -3884,6 +3884,42 @@ function mergeEditRecords(mine, other, fp, now) {
 }
 
 /**
+ * Clearing a Version drift group: what the older versions' vault-only things
+ * (notes, vault tags, flags, rating, favourite) would bring to the version
+ * kept, through mergeEditRecords (tags and flags pooled, notes joined, the
+ * higher rating, either favourite). Only those: unsaved field edits, card
+ * tags, pending proposals, sent marks and saved AI answers belong to the
+ * other version's text and never move. Returns null when the older versions
+ * hold none of them, else { patch, kinds, from }: `patch` for the keeper's
+ * record, `kinds` what moves ("notes", "tags", "flags", "rating"), `from` how
+ * many older versions it comes from.
+ */
+function versionCarryPlan(keeperEdit, olderEdits, now) {
+  const pick = (e) => ({ vaultTags: vaultTagsOf(e), flags: flagsOf(e), notes: (e && e.notes) || "", rating: (e && e.rating) || 0, favorite: !!(e && e.favorite) });
+  const has = (e) => { const p = pick(e); return { notes: !!String(p.notes).trim(), tags: p.vaultTags.length > 0, flags: p.flags.length > 0, rating: p.rating > 0 || p.favorite }; };
+  const kinds = new Set();
+  let from = 0, acc = pick(keeperEdit);
+  for (const e of olderEdits || []) {
+    const h = has(e);
+    if (!h.notes && !h.tags && !h.flags && !h.rating) continue;
+    from++;
+    for (const k of Object.keys(h)) if (h[k]) kinds.add(k);
+    const m = mergeEditRecords(acc, pick(e), "", now);
+    acc = { vaultTags: m.vaultTags, flags: m.flags, notes: m.notes, rating: Math.max(acc.rating || 0, (e && e.rating) || 0), favorite: m.favorite };
+  }
+  if (!from) return null;
+  return { patch: acc, kinds: ["notes", "tags", "flags", "rating"].filter((k) => kinds.has(k)), from };
+}
+
+/** The line that asks: "Bring notes, tags and rating from 2 older versions to the one you keep". */
+function versionCarryText(plans) {
+  const kinds = new Set(), from = (plans || []).reduce((n, p) => { p.kinds.forEach((k) => kinds.add(k)); return n + p.from; }, 0);
+  const list = ["notes", "tags", "flags", "rating"].filter((k) => kinds.has(k));
+  const named = list.length > 1 ? list.slice(0, -1).join(", ") + " and " + list[list.length - 1] : list[0] || "notes";
+  return "Bring " + named + " from " + from + " older version" + (from === 1 ? "" : "s") + " to the one you keep" + ((plans || []).length > 1 ? " (in each group)" : "");
+}
+
+/**
  * A card's notes, favourite, rating, flags, vault-only tags and unsaved
  * changes are kept under a fingerprint of its name, description and first
  * message, so that copies of one card share them. When a rescan finds a file
@@ -16366,6 +16402,37 @@ function FlagGroups({ flags, onEdit, onRemove }) {
 }
 
 /** Pick a flag and give a reason. */
+/** Clearing Version drift groups: whether the older versions' notes, tags, flags and rating come to the one kept. */
+function VersionCarryModal({ ask }) {
+  const [carry, setCarry] = useState(true);
+  const done = (go) => ask.res({ go, carry });
+  return (
+    <Modal title="Before clearing these versions" icon="🗂" onClose={() => done(false)} width={520} footerClose={false}
+      footer={(
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+          <SmallBtn color="muted" onClick={() => done(false)}>Cancel</SmallBtn>
+          <SmallBtn color={ask.mode === "delete" ? "red" : "warm"} onClick={() => done(true)}>Continue</SmallBtn>
+        </div>
+      )}>
+      <div style={{ fontSize: 12, lineHeight: 1.7, color: "var(--text-secondary)", marginBottom: 10 }}>
+        Notes, tags, flags and ratings are kept with each version's own text, so the older versions hold some the one you keep doesn't:
+      </div>
+      <div style={{ fontSize: 11.5, lineHeight: 1.7, marginBottom: 12, maxHeight: 160, overflow: "auto" }}>
+        {ask.carries.map((c) => (
+          <div key={c.fp}>• <strong>{c.name}</strong>: {c.kinds.join(", ")} from {c.from} older version{c.from === 1 ? "" : "s"}</div>
+        ))}
+      </div>
+      <label className="version-carry" style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 12, cursor: "pointer" }}>
+        <input type="checkbox" checked={carry} onChange={(e) => setCarry(e.target.checked)} style={{ marginTop: 3 }} />
+        <span>{versionCarryText(ask.carries)}. Tags and flags are pooled, notes joined, and the higher rating kept. Unsaved edits stay with their own version.</span>
+      </label>
+      <div style={{ fontSize: 10.5, color: "var(--text-muted)", lineHeight: 1.6, marginTop: 10 }}>
+        If a group holds two different characters, cancel and split it off first: their notes would be merged.
+      </div>
+    </Modal>
+  );
+}
+
 function FlagModal({ count, initialKey, initialNote, editing, onClose, onApply, onOpenOwnFlags }) {
   const [key, setKey] = useState(initialKey || FLAG_PRESETS[0].key);
   const [note, setNote] = useState(initialNote || "");
@@ -19403,6 +19470,7 @@ function App() {
           "Nothing is destroyed — the files are relocated, and you can drag them back out or empty that folder yourself later."
         )) return;
       }
+      if (opts.onConfirmed) opts.onConfirmed();
       await moveCardsRef.current(ids, dest.root, dest.dir, { noConfirm: true, verb: "trashed" });
     } catch (e) {
       showToast("Couldn't trash: " + e.message, "red");
@@ -19476,18 +19544,42 @@ function App() {
     const leftAlone = notSame ? fmtNum(notSame) + " file" + (notSame === 1 ? "" : "s") + " that looked identical but aren't (or couldn't be checked) were left alone" : "";
     if (!victims.length) { showToast(leftAlone || "Nothing to clean up — every copy is either the keeper or read-only", "warm"); return; }
     const bytes = victims.reduce((a, id) => a + ((recById.get(id) || {}).size || 0), 0);
+    // Version drift: the older versions' notes, tags, flags and rating can come
+    // to the one kept. Asked before anything happens, and done only once the
+    // clearing itself is confirmed.
+    const carries = [];
+    const gone = new Set(victims);
+    for (const g of groups) {
+      if (g.kind !== "version") continue;
+      const keepId = (keepers && keepers[g.kind + g.key]) || (defaultKeeper(g.items, roots) || {}).id;
+      const keeper = g.items.find((it) => it.id === keepId);
+      if (!keeper) continue;
+      const fps = Array.from(new Set(g.items.filter((it) => gone.has(it.id) && it.fp !== keeper.fp).map((it) => it.fp)));
+      const plan = versionCarryPlan(editsMap.get(keeper.fp), fps.map((fp) => editsMap.get(fp)), Date.now());
+      if (plan) carries.push(Object.assign({ fp: keeper.fp, name: keeper.name }, plan));
+    }
+    let carry = false;
+    if (carries.length) {
+      const ans = await new Promise((res) => setCarryAsk({ carries, mode, res }));
+      setCarryAsk(null);
+      if (!ans || !ans.go) return;
+      carry = !!ans.carry;
+    }
+    const applyCarry = () => { if (carry) for (const c of carries) patchEdit(c.fp, c.patch); };
     if (mode === "delete") {
       if (!window.confirm(
         "Permanently delete " + victims.length + " redundant file" + (victims.length === 1 ? "" : "s") +
         " (" + fmtBytes(bytes) + ")?\n\nOne copy of every card is kept. This cannot be undone." +
         (leftAlone ? "\n\n" + leftAlone + "." : "")
       )) return;
+      applyCarry();
       await deleteCards(victims, { noConfirm: true });
     } else {
-      await trashCards(victims, { noConfirm: false });
+      await trashCards(victims, { noConfirm: false, onConfirmed: applyCarry });
     }
     if (leftAlone) showToast(leftAlone, "warm");
-  }, [roots, recById, deleteCards, trashCards, showToast, folderRoles]);
+  }, [roots, recById, deleteCards, trashCards, showToast, folderRoles, editsMap, patchEdit]);
+  const [carryAsk, setCarryAsk] = useState(null);   // { carries, mode, res } while Version drift asks what comes along
 
   /* ---- drag and drop ---- */
   const [dragActive, setDragActive] = useState(false);
@@ -21027,6 +21119,8 @@ function App() {
         <BulkTagModal count={selection.size} tagIndex={tagIndex} onClose={() => setModal(null)}
           onApply={(add, rem) => bulkTag(Array.from(selection), add, rem)} />
       ) : null}
+
+      {carryAsk ? <VersionCarryModal ask={carryAsk} /> : null}
 
       {flagModal ? (
         <FlagModal count={flagModal.ids.length} initialKey={flagModal.key} initialNote={flagModal.note} editing={flagModal.index != null}

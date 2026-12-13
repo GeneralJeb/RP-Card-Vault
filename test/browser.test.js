@@ -1707,6 +1707,48 @@ async function main() {
       t.eq(await sub.count(), 0, "and the deleted subfolder is gone from the folder tree");
     });
 
+    await step("clearing a Version drift group brings the older version's vault tags to the one kept", async () => {
+      await writeFiles(page, "Drift", [["Vera old.png", cardPng({ name: "Vera Version", creator: "Ana Author", description: "A cartographer of drowned towns. First draft." }, [120, 40, 160])]]);
+      await wait(1100);   // the newer file is the one Dupes keeps
+      await writeFiles(page, "Drift", [["Vera new.png", cardPng({ name: "Vera Version", creator: "Ana Author", description: "A cartographer of drowned towns, now with a boat." }, [130, 50, 170])]]);
+      await page.evaluate(() => { window.__pickFolder = "Drift"; });
+      await page.getByRole("button", { name: "Folders", exact: true }).click();
+      await page.getByRole("button", { name: "+ Add folder" }).click();
+      await page.getByText(/Added Drift/).first().waitFor();
+      await page.getByRole("button", { name: "Close", exact: true }).click();
+      const openDrift = async () => {
+        await page.getByRole("button", { name: /^Dupes/ }).click();
+        await page.getByRole("button", { name: /^Version drift \(/ }).click();
+      };
+      // The older one: give it a vault-only tag, from the group's own row.
+      await openDrift();
+      await page.getByText("Drift / Vera old.png", { exact: true }).click();
+      await page.getByText(/^Tags & Notes/).click();
+      const vaultBox = page.getByPlaceholder("add tag, Enter to commit").nth(1);
+      await vaultBox.fill("from-the-draft");
+      await vaultBox.press("Enter");
+      await openDrift();
+      await page.getByRole("button", { name: "trash the other 1" }).click();
+      await page.getByText("Before clearing these versions").waitFor();
+      const box = page.locator(".version-carry input[type=checkbox]");
+      t.ok(await box.isChecked(), "it asks first, with the box to bring them already ticked");
+      t.ok(/Bring tags from 1 older version to the one you keep/.test(await page.locator(".version-carry").innerText()), "and says what comes", await page.locator(".version-carry").innerText());
+      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      const keptTags = () => page.evaluate(async () => {
+        const db = await new Promise((res) => { const r = indexedDB.open("rpCardVault"); r.onsuccess = () => res(r.result); });
+        const cards = await new Promise((res) => { const q = db.transaction("cards").objectStore("cards").getAll(); q.onsuccess = () => res(q.result); });
+        const kept = cards.find((c) => c.file === "Vera new.png");
+        const e = kept && await new Promise((res) => { const q = db.transaction("edits").objectStore("edits").get(kept.fp); q.onsuccess = () => res(q.result); });
+        return (e && e.vaultTags) || [];
+      });
+      let tags = [];
+      for (let i = 0; i < 50 && tags.indexOf("from-the-draft") < 0; i++) { tags = await keptTags(); if (tags.indexOf("from-the-draft") < 0) await wait(200); }
+      t.ok(tags.indexOf("from-the-draft") >= 0, "the version kept now has the older one's vault tag", tags);
+      for (let i = 0; i < 50 && (await listFiles(page, "Drift"))["Vera old.png"]; i++) await wait(200);
+      t.ok(!(await listFiles(page, "Drift"))["Vera old.png"], "and the older version went to the trash");
+      await page.keyboard.press("Escape");
+    });
+
     if (reloadCrashes) await step("after a reload on a real 153 browser, the notice comes up instead of a crash", async () => {
       await page.reload();
       await checkNotice(page);

@@ -20,7 +20,7 @@ const { mod: V } = loadPureRegion([
   "writeCardFile", "cardFormatOf", "pngWithoutCard", "reusableRecord",
   "lorebookChecks", "loreKeyTest", "fillPlaceholders", "placeholdersLeft",
   "renameBase", "planRename", "renameCardFile", "RENAME_PATTERNS",
-  "similarityText", "textShingles", "minHashSignature", "signatureSimilarity", "similarGroups", "SIMILAR_MIN", "similarItemsFromRecords",
+  "similarityText", "textShingles", "minHashSignature", "signatureSimilarity", "similarGroups", "SIMILAR_MIN", "similarItemsFromRecords", "versionCarryPlan", "versionCarryText", "mergeEditRecords",
   "sameCardVersions", "creatorKnown", "cardTextSignature", "versionSets", "VERSION_MIN",
   "cardChanges", "cardCompareParts", "marksChanged", "cardDataText", "cardBackupsOf", "backupStampTime", "listCardBackups", "readCardBackup", "restoreCardBackup", "prevBodyKey",
   "cardReplacementBytes", "replaceCardFileBytes", "readCardFileNow",
@@ -428,6 +428,26 @@ async function main() {
     const found = V.similarGroups(many);
     t.ok(Date.now() - t0 < 5000, "3,000 cards are compared in a moment", (Date.now() - t0) + " ms");
     t.eq(found.map((g) => g.ids.slice().sort().join()), ["x1,x2"], "and the one pair that reads alike is the only group found");
+  }
+
+  console.log("\nclearing Version drift brings the older versions' notes, tags, flags and rating");
+  {
+    const keeper = { fingerprint: "new", notes: "Main notes.", vaultTags: ["Fantasy"], rating: 3, fields: { description: "unsaved" } };
+    const older1 = { fingerprint: "old1", notes: "Found on a forum.", vaultTags: ["fantasy", "Favourite pick"], flags: [{ key: "review", note: "check tone", at: 1 }], rating: 5,
+      fields: { name: "an unsaved edit" }, tags: ["card tag"], aiProposal: { fields: { description: "x" } }, sent: { st: { sig: "s" } } };
+    const older2 = { fingerprint: "old2", notes: "Main notes.", favorite: true };
+    const plan = V.versionCarryPlan(keeper, [older1, older2, null, { fingerprint: "old3", fields: { name: "only an edit" } }], 100);
+    t.eq(plan.from, 2, "two older versions hold something to bring; one with only an unsaved edit doesn't count");
+    t.eq(plan.kinds, ["notes", "tags", "flags", "rating"], "and it says what comes: notes, tags, flags and rating");
+    t.eq(plan.patch.vaultTags, ["Fantasy", "Favourite pick"], "vault tags are pooled, without a second \"fantasy\"");
+    t.ok(plan.patch.notes.indexOf("Main notes.") === 0 && plan.patch.notes.indexOf("Found on a forum.") > 0 && plan.patch.notes.split("Main notes.").length === 2,
+      "notes are joined, the same note not twice", plan.patch.notes);
+    t.ok(plan.patch.rating === 5 && plan.patch.favorite === true && plan.patch.flags.length === 1, "the higher rating, either favourite, and the flags come along");
+    t.eq(Object.keys(plan.patch).sort(), ["favorite", "flags", "notes", "rating", "vaultTags"],
+      "nothing else moves: no unsaved field edits, card tags, proposals or sent marks");
+    t.eq(V.versionCarryPlan(keeper, [{ fingerprint: "o", fields: { a: 1 } }, undefined], 1), null, "older versions with nothing of their own: nothing to ask");
+    t.eq(V.versionCarryText([plan]), "Bring notes, tags, flags and rating from 2 older versions to the one you keep", "the box's words");
+    t.eq(V.versionCarryText([{ kinds: ["notes"], from: 1 }]), "Bring notes from 1 older version to the one you keep", "in the singular too");
   }
 
   console.log("\nFind similar cards uses the wording signatures kept at scan");
