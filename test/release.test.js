@@ -39,7 +39,7 @@ for (const [, file, hash] of localTags) {
 }
 const otherScripts = [...page.matchAll(/<script\b[^>]*\bsrc=["']?([^"' >]+)/g)].map((m) => m[1]).filter((s) => !/^lib\//.test(s));
 t.eq(otherScripts.length, 0, "no script loads from anywhere but lib/", otherScripts);
-t.ok(!/https?:\/\/[^"'\s)]*\.(js|css)\b/i.test(page.replace(/<!--[\s\S]*?-->/g, "")) && page.indexOf("document.write") < 0,
+t.ok(!/https?:\/\/[^"'\s)]*\.(js|css)\b/i.test(page) && page.indexOf("document.write") < 0,
   "and nothing in the page loads a script or style from the internet (no fallback is written in)");
 t.ok(/The lib folder is missing next to RP_Card_Vault\.html\. Download the full release and copy the whole folder\./.test(page),
   "a missing library stops the page with a message saying what to do");
