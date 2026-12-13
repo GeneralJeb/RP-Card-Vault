@@ -20,7 +20,7 @@ const { mod: V } = loadPureRegion([
   "writeCardFile", "cardFormatOf", "pngWithoutCard", "reusableRecord",
   "lorebookChecks", "loreKeyTest", "fillPlaceholders", "placeholdersLeft",
   "renameBase", "planRename", "renameCardFile", "RENAME_PATTERNS",
-  "similarityText", "textShingles", "minHashSignature", "signatureSimilarity", "similarGroups", "SIMILAR_MIN",
+  "similarityText", "textShingles", "minHashSignature", "signatureSimilarity", "similarGroups", "SIMILAR_MIN", "similarItemsFromRecords",
   "sameCardVersions", "creatorKnown", "cardTextSignature", "versionSets", "VERSION_MIN",
   "cardChanges", "cardCompareParts", "marksChanged", "cardDataText", "cardBackupsOf", "backupStampTime", "listCardBackups", "readCardBackup", "restoreCardBackup", "prevBodyKey",
   "cardReplacementBytes", "replaceCardFileBytes", "readCardFileNow",
@@ -428,6 +428,34 @@ async function main() {
     const found = V.similarGroups(many);
     t.ok(Date.now() - t0 < 5000, "3,000 cards are compared in a moment", (Date.now() - t0) + " ms");
     t.eq(found.map((g) => g.ids.slice().sort().join()), ["x1,x2"], "and the one pair that reads alike is the only group found");
+  }
+
+  console.log("\nFind similar cards uses the wording signatures kept at scan");
+  {
+    const base = "Ada is a clockmaker who keeps a narrow workshop by the harbour. She repairs watches for sailors and builds automata in the back room when the tide is out. " +
+      "She is dry, patient and exact, and hates being kept waiting. Her left hand is brass from the wrist down, the work of her own bench. " +
+      "The town thinks her strange, and she lets it, because strange people are left alone to work. She keeps a ledger of every promise made to her.";
+    const rework = base.replace("narrow workshop", "cramped workshop").replace("dry, patient and exact", "dry, patient and precise") + " Lately she has taken an apprentice.";
+    const other = "Bram keeps the lighthouse at the end of the northern breakwater. He is slow to speak and quick to notice weather. He has not left the rock in eleven years, " +
+      "and the supply boat brings him books that he reads aloud to the lamp. Gulls nest in the gallery and he knows each of them by the way it lands.";
+    const scan = async (rel, name, description) => {
+      const bytes = new TextEncoder().encode(JSON.stringify(V.newCardPayload({ name, description, first_mes: "Hello." })));
+      const out = await V.processCardFile({ id: "r" }, { rel, dir: "", file: rel, ext: "json" }, new File([bytes], rel, { lastModified: 1 }));
+      return { rec: out.rec, body: out.body.__val };
+    };
+    const cards = [await scan("a.json", "Ada", base), await scan("b.json", "Ada (new)", rework), await scan("c.json", "Bram", other), await scan("s.json", "Tiny", "Too short.")];
+    // Changed outside the vault and scanned again: its stored signature follows the new text.
+    cards[1] = await scan("b.json", "Ada (new)", rework + " She has started to forget faces.");
+    const fromText = cards.map((c) => c.body).map((b, i) => ({ id: cards[i].rec.id, fp: cards[i].rec.fp, runs: V.textShingles(V.similarityText(b)) }))
+      .filter((x) => x.runs).map((x) => ({ id: x.id, fp: x.fp, sig: V.minHashSignature(x.runs) }));
+    const stored = V.similarItemsFromRecords(cards.map((c) => c.rec));
+    const groupsOf = (items) => V.similarGroups(items).map((g) => g.ids.slice().sort().join() + "@" + g.score.toFixed(4));
+    t.eq(groupsOf(stored.items), groupsOf(fromText), "the stored signatures give the same groups, and scores, as working them out from each card's text");
+    t.eq(groupsOf(stored.items).length, 1, "(the original and its rework, changed outside since, make one group)");
+    t.ok(stored.short === 1 && stored.needText.length === 0, "a card too short to compare is counted as such, without reading anything");
+    const old = Object.assign({}, cards[2].rec); delete old.simSig;
+    const mixed = V.similarItemsFromRecords([cards[0].rec, old, Object.assign({}, cards[1].rec, { inTrash: true })], (r) => r.inTrash);
+    t.ok(mixed.needText.length === 1 && mixed.needText[0] === old.id && mixed.items.length === 1, "a card indexed before signatures were kept has its text read instead, and a trashed one is left out");
   }
 
   console.log("\nrenaming card files from a pattern");

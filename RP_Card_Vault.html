@@ -4336,6 +4336,26 @@ function signatureSimilarity(x, y) {
 }
 
 /**
+ * The cards Find similar cards compares, from the wording signature each
+ * record has kept since 1.8.3 (worked out at scan by the same steps), so no
+ * card's text has to be read: { items: [{ id, fp, sig }], short, needText }.
+ * A record with no signature yet (undefined) is listed in `needText`, for its
+ * text to be read instead; null means its text was too short to compare.
+ * `skip(r)` leaves a card out (in the trash, or excluded from Dupes).
+ */
+function similarItemsFromRecords(records, skip) {
+  const items = [], needText = [];
+  let short = 0;
+  for (const r of records || []) {
+    if (!r || !r.ok || (skip && skip(r))) continue;
+    if (r.simSig === undefined) { needText.push(r.id); continue; }
+    if (!r.simSig) { short++; continue; }
+    items.push({ id: r.id, fp: r.fp, sig: r.simSig });
+  }
+  return { items, short, needText };
+}
+
+/**
  * Groups of cards that read alike. `items` are { id, fp, sig }; cards with
  * the same fingerprint are already known duplicates, so a pair of those
  * doesn't make a group by itself. Returns [{ ids, score }], most alike first:
@@ -15920,7 +15940,7 @@ function DupesModal({ similar, onFindSimilar, dupes, roots, onClose, onSelectIds
           <SmallBtn color="purple" onClick={onFindSimilar}>{similar ? "Look again" : "Find similar cards"}</SmallBtn>
           <span style={{ fontSize: 10.5, color: "var(--text-muted)" }}>
             {similar ? fmtNum(similar.compared) + " cards compared " + fmtDate(similar.at) + (similar.short ? " · " + fmtNum(similar.short) + " had too little text to compare" : "")
-              : "Reads every card's text once. A few seconds for a few thousand cards."}
+              : "Compares the wording the vault keeps for each card. A moment, even for thousands of cards."}
           </span>
         </div>
       ) : null}
@@ -19261,15 +19281,16 @@ function App() {
   const [similar, setSimilar] = useState(null);   // { groups, compared, at } once looked for
   /** Compare every card's wording: { groups, compared, short, at }. Also what the agent's list_duplicates kind "similar" asks for. */
   const computeSimilar = useCallback(async () => {
-    const items = [];
-    let short = 0;
-    await scanAllBodies((id, body) => {
-      const r = recById.get(id);
-      if (!r || !r.ok || r.inTrash || (dupeExcluder && dupeExcluder(r))) return;
-      const runs = textShingles(similarityText(body));
-      if (!runs) { short++; return; }
-      items.push({ id, fp: r.fp, sig: minHashSignature(runs) });
-    });
+    // The signatures kept on each record; only a card without one has its text read.
+    const got = similarItemsFromRecords(Array.from(recById.values()), (r) => r.inTrash || (dupeExcluder && dupeExcluder(r)));
+    const items = got.items;
+    let short = got.short;
+    for (const id of got.needText) {
+      const body = await dbGet(STORE_BODIES, id);
+      const runs = body ? textShingles(similarityText(body)) : null;
+      if (!runs) { short++; continue; }
+      items.push({ id, fp: recById.get(id).fp, sig: minHashSignature(runs) });
+    }
     const groups = similarGroups(items, SIMILAR_MIN).map((g, i) => ({
       key: "sim" + i + ":" + g.ids[0], kind: "similar", score: g.score,
       items: g.ids.map((id) => recById.get(id)).filter(Boolean),
@@ -19281,7 +19302,7 @@ function App() {
 
   const findSimilar = useCallback(async () => {
     if (scan.running) { showToast("Wait for the current job to finish first", "warm"); return; }
-    setScan({ running: true, done: 0, total: 0, label: "Reading and comparing every card's text…", rootName: "Similar cards" });
+    setScan({ running: true, done: 0, total: 0, label: "Comparing every card's wording…", rootName: "Similar cards" });
     try {
       await new Promise((r) => setTimeout(r, 30));
       const { groups } = await computeSimilar();
