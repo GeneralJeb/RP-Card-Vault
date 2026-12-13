@@ -51,7 +51,8 @@ for pi in s["proposalIssues"]:
     if waiting:
         top = f"{TOP}**Don't close this issue yet:** {waiting} of the {ticked} ticked proposals {'isn' if waiting == 1 else 'aren'}'t built and merged into `dev` yet (the line under each says where it's up to). This line will tell you when you can close it."
     elif merged_unrel:
-        top = f"{TOP}**You can close this issue:** every ticked proposal is built and merged into `dev`, and goes out in the next release. Close it once you've finished ticking; anything left unticked is then taken as declined."
+        top = (f"{TOP}**Done:** every ticked proposal is built and merged into `dev`, and goes out in the next release." if closed else
+               f"{TOP}**You can close this issue:** every ticked proposal is built and merged into `dev`, and goes out in the next release. Close it once you've finished ticking; anything left unticked is then taken as declined.")
     elif ticked:
         top = f"{TOP}" + ("**Done:** every ticked proposal is built, merged and released." if closed else "**You can close this issue:** every ticked proposal is built, merged and released.")
     else:
