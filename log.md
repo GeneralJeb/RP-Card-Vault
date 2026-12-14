@@ -2,6 +2,30 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-14 — section 5, Edits, Save to card, backups and history (in part); one of #115's panel notes fixed
+
+**Read:**
+- `backupsToPrune`, probed with awkward names:
+  - "Ada (2)", "Ada 2" and a same-named .json are never pruned as Ada.png's;
+  - a same-second "(2)" backup counts as later;
+  - the backup a save just made is never the one to go;
+  - an upper-case .PNG counts, as Windows sees it.
+- `DupesModal`'s redundant counts against `resolveDupeGroups`, for the panel note below.
+
+On `dev` at 1.12.0.
+
+**Not read this run:** `editAfterSave`, `mergeEditRecords`, `saveCardToFile`, `restoreCardBackup`, `replaceCardFileBytes` and the changed-outside marks (read 2026-11-29). They come round again with the rotation.
+
+**Issues:** #115 (round 4), with 2, 4 and 5 ticked and built in #118; nothing new ticked. **Own pull requests:** #118, green and conflict-free for a day. A reminder was sent.
+
+**Queued bug:** the Dupes mislabel, unchanged. Still deferred.
+
+**Findings:**
+- **Confirmed, from #115's panel notes: Dupes counted Reference-folder copies as ones it could clear.** "Trash redundant (N)", "Delete redundant" and each group's "trash the other N" left out only imported copies. Clearing also skips Reference copies, so it could end with "Nothing to clean up". Reproduced with a browser step: making the spare copy's folder Reference left the count at 8. Fixed in [#119](https://github.com/GeneralJeb/RP-Card-Vault/pull/119) (8 → 7). Test-merged with #118: no conflict.
+- **Still to check from the same notes:** Ingest's warning and counts with "Move source to _ingested/", and CI testing on Node 20.
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-12-13 — round 4's proposals 2, 4 and 5 built; section 5 not read
 
 On `dev` at 1.12.0, with #112, #113, #114 and #116 merged on 2026-12-12. The owner closed #111.
