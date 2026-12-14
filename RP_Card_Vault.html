@@ -15816,7 +15816,7 @@ function IngestModal({ roots, records, settings, tagMeta, folderRoles, dupeExclu
   );
 }
 
-function DupesModal({ similar, onFindSimilar, dupes, roots, onClose, onSelectIds, onJumpTo, onDismiss, onRestore, onToast, onResolve, onCompare, externalKeepers }) {
+function DupesModal({ folderRoles, similar, onFindSimilar, dupes, roots, onClose, onSelectIds, onJumpTo, onDismiss, onRestore, onToast, onResolve, onCompare, externalKeepers }) {
   const [tab, setTab] = useState("exact");
   const [keepers, setKeepers] = useState(externalKeepers || {});
   useEffect(() => { if (externalKeepers) setKeepers((k) => Object.assign({}, k, externalKeepers)); }, [externalKeepers]);
@@ -15832,6 +15832,8 @@ function DupesModal({ similar, onFindSimilar, dupes, roots, onClose, onSelectIds
   const kindOf = (g) => (g.kind === "version" ? "versions" : g.kind);
 
   const keeperOf = (g) => keepers[g.kind + g.key] || (defaultKeeper(g.items, roots) || {}).id;
+  // How many of a group's copies clearing it would touch: not the keeper, an imported copy, or one in a Reference folder.
+  const clearableIn = (g) => { const k = keeperOf(g); return g.items.filter((it) => it.id !== k && !cardFileLock(it, roots, folderRoles)).length; };
   const setKeeper = (g, id) => setKeepers(Object.assign({}, keepers, { [g.kind + g.key]: id }));
 
   // What "trash/delete redundant" would actually touch on the current tab.
@@ -15839,13 +15841,11 @@ function DupesModal({ similar, onFindSimilar, dupes, roots, onClose, onSelectIds
     const out = [];
     for (const g of groups) {
       const keep = keeperOf(g);
-      for (const it of g.items) {
-        const rt = roots.find((x) => x.id === it.rootId);
-        if (it.id !== keep && !(rt && isImportRoot(rt))) out.push(it);
-      }
+      // Only what clearing can touch: not imported copies, nor ones in a Reference folder.
+      for (const it of g.items) if (it.id !== keep && !cardFileLock(it, roots, folderRoles)) out.push(it);
     }
     return out;
-  }, [groups, keepers, roots]);
+  }, [groups, keepers, roots, folderRoles]);
   const redundantCount = redundant.length;
   const redundantBytes = redundant.reduce((a, r) => a + r.size, 0);
 
@@ -16000,13 +16000,13 @@ function DupesModal({ similar, onFindSimilar, dupes, roots, onClose, onSelectIds
               </div>
             );
           })}
-          {!isDismissedTab && g.items.length > 1 ? (
+          {!isDismissedTab && g.items.length > 1 && clearableIn(g) ? (
             <div style={{ display: "flex", gap: 5, marginTop: 6, justifyContent: "flex-end" }}>
               <SmallBtn color="warm" onClick={() => onResolve([g], "trash", keepers)}>
-                trash the other {g.items.length - 1}
+                trash the other {clearableIn(g)}
               </SmallBtn>
               <SmallBtn color="red" onClick={() => onResolve([g], "delete", keepers)}>
-                delete the other {g.items.length - 1}
+                delete the other {clearableIn(g)}
               </SmallBtn>
             </div>
           ) : null}
@@ -20990,7 +20990,7 @@ function App() {
       ) : null}
 
       {modal === "dupes" ? (
-        <DupesModal dupes={dupes} roots={roots} onClose={() => setModal(null)}
+        <DupesModal dupes={dupes} roots={roots} folderRoles={folderRoles} onClose={() => setModal(null)}
           similar={similar} onFindSimilar={findSimilar}
           onSelectIds={(ids) => setSelection(new Set(ids))}
           onResolve={resolveDupeGroups}

@@ -1687,6 +1687,35 @@ async function main() {
       t.eq(await p.locator(".cardTile").count(), 0, "the vault itself isn't opened");
     };
 
+    await step("Dupes doesn't count copies in a Reference folder as ones it can clear", async () => {
+      const bytes = cardPng({ name: "Rhea Reference", description: "Kept on the reference shelf." }, [70, 90, 150]);
+      await writeFiles(page, "RhLib", [["Rhea Reference.png", bytes]]);
+      await writeFiles(page, "RhShelf", [["Rhea Reference.png", bytes]]);
+      await page.getByRole("button", { name: "Folders", exact: true }).click();
+      for (const name of ["RhLib", "RhShelf"]) {
+        await page.evaluate((n) => { window.__pickFolder = n; }, name);
+        await page.getByRole("button", { name: "+ Add folder" }).click();
+        await page.getByText(name, { exact: true }).first().waitFor();
+      }
+      await page.getByRole("button", { name: "Close", exact: true }).click();
+      for (let i = 0; i < 50 && (await tile("Rhea Reference").count()) < 2; i++) await wait(200);
+      const redundantNow = async () => {
+        await page.getByRole("button", { name: /^Dupes/ }).click();
+        await page.getByRole("button", { name: /^Exact copies \(/ }).click();
+        const n = Number(((await page.getByRole("button", { name: /Trash redundant \(/ }).innerText()).match(/\((\d+)\)/) || [])[1]);
+        await page.getByRole("button", { name: "Close", exact: true }).click();
+        return n;
+      };
+      const before = await redundantNow();
+      await page.locator(".folder-tree, body").first().getByText("RhShelf", { exact: true }).first().click({ button: "right" });
+      await page.getByText(/^Role: /).hover();
+      await page.getByText("Reference", { exact: true }).last().click();
+      await wait(300);
+      const after = await redundantNow();
+      // The spare copy is now in a Reference folder, which is never written to: it can't be cleared.
+      t.eq(after, before - 1, "once its folder is Reference, the spare copy no longer counts toward Trash redundant (" + before + " → " + after + ")");
+    });
+
     await step("a folder whose last subfolder is deleted shows none after a rescan", async () => {
       await writeFiles(page, "Solo/Onlysub", [["Ola Only.png", cardPng({ name: "Ola Only", description: "Lives in the only subfolder." }, [60, 120, 180])]]);
       await page.evaluate(() => { window.__pickFolder = "Solo"; });
