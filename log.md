@@ -2,6 +2,34 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-15 — section 6, Tags, flags, saved views and search (in part)
+
+**Read:**
+- saved views: `cleanFilters`, `sameFilters`, `sanitizeSavedViews`, `savedViewsWith`, `viewFiltersFor`, `suggestViewName`;
+- `makeDefaultFilters`;
+- `searchBlobFor`;
+- the merged `records` in App (what search and the lists read);
+- Ingest's run loop and wording, for #115's panel note.
+
+On `dev` at 1.12.0.
+
+**Not read this run:** `buildTagIndex`, `resolveTags` and aliases, deep search, and the sidebar's filter logic in detail (checked 2026-11-30). They come round again with the rotation.
+
+**Issues:** #115 (round 4), nothing new ticked. **Own pull requests:** #118 and #119, both green and conflict-free, waiting a day or more. A reminder was sent.
+
+**Queued bug:** the Dupes mislabel, unchanged. Still deferred.
+
+**Findings:**
+- **Confirmed: an edited Creator or Version didn't show until Save to card.** Round 3 (#112) made them editable "as Name does", but `records` only took the name from the edit. Search, the card panel's version pill, the lists and Dupes kept the file's values. Reproduced with a browser step: set Bram's creator and version, then search for the new creator; it isn't found. Fixed in [#120](https://github.com/GeneralJeb/RP-Card-Vault/pull/120). Test-merged with #118 and #119: no conflicts.
+- **Looked at, not bugs:**
+  - **A saved view keeps every filter field the app has.** `cleanFilters` matches `makeDefaultFilters`, so a view restores what was saved.
+  - **The search text includes the edited name, tags, vault tags, flags and notes.**
+  - **Ingest's counts (#115's note):** "10 copied" for 5 cards into 2 folders is 10 copies made, so the count is right.
+- **Noted, not fixed:** Ingest's red warning (with "Move source to _ingested/") still calls it "the only operation in the app that removes a file from where you put it", though Move to and Trash relocate files too. That's wording only, so it's left for now. Its subtitle ("Nothing is overwritten or deleted") is true: the source is moved after a verified copy, not deleted.
+- **Still to check from #115's notes:** CI testing on Node 20.
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-12-14 — section 5, Edits, Save to card, backups and history (in part); one of #115's panel notes fixed
 
 **Read:**
