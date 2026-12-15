@@ -1292,6 +1292,27 @@ async function main() {
       t.ok(saved.some((x) => /^u-[a-z0-9-]+:Only the default picture.$/.test(x)), "the card has the flag, with its note", saved);
     });
 
+    await step("an edited creator and version show in search and the card panel before saving, as an edited name does", async () => {
+      await tile("Bram Lighthouse").click();
+      await page.getByText("Fields", { exact: true }).click();
+      const creator = page.getByLabel("Creator", { exact: true }), version = page.getByLabel("Version", { exact: true });
+      const was = [await creator.inputValue(), await version.inputValue()];
+      await creator.fill("Zed Zebrawright");
+      await version.fill("9.9");
+      const search = page.getByPlaceholder("Search  /");
+      await search.fill("zebrawright");
+      let found = false;
+      for (let i = 0; i < 20 && !found; i++) { found = (await tile("Bram Lighthouse").count()) > 0; if (!found) await wait(150); }
+      t.ok(found, "searching for the new creator finds the card");
+      await search.fill("");
+      t.ok(await page.getByText("v9.9", { exact: true }).first().isVisible(), "and the card panel shows the new version");
+      // Put them back: the steps below expect Bram as he was.
+      await tile("Bram Lighthouse").click();
+      await page.getByText("Fields", { exact: true }).click();
+      await creator.fill(was[0]);
+      await version.fill(was[1]);
+    });
+
     await step("the flag dialog links to Your own flags in Settings", async () => {
       await tile("Bram Lighthouse").click({ button: "right" });
       await page.getByText(/^Flag this card/).hover();
