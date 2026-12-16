@@ -27,8 +27,8 @@ RP Card Vault runs on your own machine. These are the protections it relies on, 
 ## The page
 
 - **It can't be shown in a frame on another site,** which stops clickjacking.
-- **A Content-Security-Policy keeps its requests and images on its own address,** so even injected text can't send your cards elsewhere through a fetch or an image. Scripts load only from the vault itself (its `lib` folder), with cdnjs as a fallback when that folder is missing. Fonts come only from the vault itself (`lib/fonts`); the page contacts no other site.
-- **The libraries are pinned by hash** (Subresource Integrity), the copies in `lib` and the cdnjs fallbacks alike. A modified copy is refused.
+- **A Content-Security-Policy keeps its requests and images on its own address,** so even injected text can't send your cards elsewhere through a fetch or an image. Scripts load only from the vault itself (its `lib` folder); nothing is fetched from the internet, and a missing `lib` folder stops the page with a message saying so. Fonts come only from the vault itself (`lib/fonts`); the page contacts no other site.
+- **The libraries are pinned by hash** (Subresource Integrity). A modified copy in `lib` is refused.
 - **The service worker only keeps the real page** for offline use.
 
 ## Front-end sign-ins

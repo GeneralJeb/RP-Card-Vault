@@ -95,7 +95,7 @@ self.addEventListener("fetch", (e) => {
   // Other navigations go to the network as they are.
   if (req.mode === "navigate") return;
 
-  // Everything else (icons, libraries, cdnjs fallbacks): cache first, they're versioned.
+  // Everything else (icons, libraries): cache first, they're versioned.
   e.respondWith(
     caches.match(req).then((hit) => hit || fetch(req).then((res) => {
       if (res && res.status === 200 && (url.protocol === "http:" || url.protocol === "https:")) {
