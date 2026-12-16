@@ -2,6 +2,15 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-16 (later) — #118, #119 and #120 merged, with the owner's one-time permission
+
+The owner, away from their computer, gave one-time permission in the session to merge all open pull requests into `dev`. Each was checked green and conflict-free just before its merge. They were merged in order:
+- #118, round 4's proposals 2, 4 and 5;
+- #119, Dupes' Reference counts;
+- #120, edited creator and version.
+
+The combined `dev` (865273a) passes `node test/run-all.js` (all 19 suites) and `tools/release.js --check`. #115's status now says it can be closed. `changes/` holds round 3's and round 4's features and eight fixes, for the next release. This permission doesn't carry over: the routine's "never merge" stands.
+
 ## 2026-12-16 — section 7, AI prompts and the ✦ AI tab (in part)
 
 **Read:**
