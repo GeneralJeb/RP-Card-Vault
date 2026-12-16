@@ -2,6 +2,29 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-16 — section 7, AI prompts and the ✦ AI tab (in part)
+
+**Read:**
+- the card fence: `aiFenceText` and its 20 callers;
+- `buildCardContext` and `buildFieldContext`, for where the fence is applied relative to trimming;
+- the CI workflow's Node versions against the README, for #115's last panel note.
+
+On `dev` at 1.12.0, unchanged since 2026-12-12.
+
+**Not read this run:** `interpretAiResult`, the parsers, proposals and the answer cache (read in full on 2026-12-01). They come round again with the rotation.
+
+**Issues:** #115 (round 4), nothing new ticked. **Own pull requests:** #118, #119 and #120, all green and conflict-free, waiting a day or more. A reminder was sent.
+
+**Queued bug:** the Dupes mislabel, unchanged. Still deferred.
+
+**Findings:**
+- **Looked at, not bugs:**
+  - **Card text can't escape its fence.** Every field is trimmed first and fenced after, so a cut can't leave a working `</card>`, and `<card`/`</card` are escaped wherever card text is sent: the AI tab, Tighten and the agent's reads.
+  - **#115's note on CI's Node version:** the README's "Tested on" says Node.js 20 and 24, while CI runs only 20 (and these runs use 22). The 24 may be the owner's own testing, which can't be checked from here, so it's noted rather than changed. If the owner wants 24 in CI, it's a one-line matrix change.
+- Nothing found.
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-12-15 — section 6, Tags, flags, saved views and search (in part)
 
 **Read:**
