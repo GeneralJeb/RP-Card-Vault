@@ -17952,6 +17952,8 @@ function App() {
       const e = editsMap.get(c.fp);
       const tags = effectiveTags(c, e);
       const nameOv = (e && e.fields && e.fields.name) || "";
+      // An edited creator or version shows everywhere at once, as an edited name does.
+      const ownField = (k) => !!(e && e.fields && Object.prototype.hasOwnProperty.call(e.fields, k));
       const r = Object.assign({}, c, {
         tags,
         fileTags: c.tags || [],   // the tags in the card file itself, before vault edits
@@ -17960,6 +17962,8 @@ function App() {
         flags: flagsOf(e),
         pending: pendingEditCount(e),
         name: nameOv || c.name,
+        creator: ownField("creator") ? e.fields.creator : c.creator,
+        version: ownField("character_version") ? e.fields.character_version : c.version,
         favorite: !!(e && e.favorite),
         rating: (e && e.rating) || 0,
         notes: (e && e.notes) || "",
