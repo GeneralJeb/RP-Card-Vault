@@ -2,6 +2,21 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-17 — section 8, The agent chat (not read); a privacy fix from #121's notes
+
+On `dev` at 1.12.0 plus #118–#120 (865273a).
+
+**Issues:** #115 (round 4) is fully built and merged, and its status says it can be closed. #121 (round 5) is new, with nothing ticked yet. **Own pull requests:** none open at the start.
+
+**Queued bug:** the Dupes mislabel, unchanged. Still deferred.
+
+**Findings:**
+- **Confirmed, from #121's notes: an archive made without private folders still took their backups and trashed cards.** `exportArchive` checked privacy against each path as it stands. So `_vault backups/<private folder>/` (Save-to-card backups, with "Include the copies Save to card keeps") and cards kept private in the trash went in. Reproduced with `makePrivateTest` and the export's check: `_vault backups/Noir` and `_vault trash` are archived, while `Noir` isn't. Fixed in [#122](https://github.com/GeneralJeb/RP-Card-Vault/pull/122) with `archivePathPrivate`.
+
+**Section 8 (the agent chat) wasn't read:** the run's time went on the privacy fix. `nextSection` moves to 9, because section 8's private-folder handling was read in full on 2026-12-02. It comes round again with the rotation.
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-12-16 (later) — #118, #119 and #120 merged, with the owner's one-time permission
 
 The owner, away from their computer, gave one-time permission in the session to merge all open pull requests into `dev`. Each was checked green and conflict-free just before its merge. They were merged in order:
