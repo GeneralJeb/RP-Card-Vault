@@ -2,6 +2,30 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-18 — section 9, The local server: AI relay, destinations and workspace
+
+On `dev` at 865273a (1.12.0 plus #118–#120).
+
+**Issues:** #115 (round 4) is fully built, and its status says it can be closed. #121 (round 5) still has nothing ticked. **Own pull requests:** #122 is green and conflict-free, waiting since 2026-12-17. A "Still waiting for you to merge" reminder was sent.
+
+**Queued bug:** the Dupes mislabel, unchanged on `dev`. Still deferred.
+
+**Read:** in serve.js:
+- `fetchSameServer` and `destFetch`;
+- the destination sign-in and send paths (`destSend`, SillyTavern's CSRF retry);
+- `aiTest`, `cleanMessages` and the `ai/chat` stream handler;
+- `wsResolve` and the workspace's path rules.
+
+**Checked, not bugs:**
+- Redirects use `redirect: "manual"` and are refused when they lead to another server, so keys and cookies can't follow them.
+- When the page goes away, the stream handler aborts the upstream request (`res.on("close")`). Idle timeouts cover a server that stalls.
+- Every destination send checks `r.ok` and turns a refusal into a sentence, so a failed upload isn't silent.
+- Workspace paths are refused for `..`, absolute paths, NUL, colons, Windows device names and trailing dots. The nearest existing part is resolved with `realpath`, so a link can't lead out of the folder.
+
+**Findings:** nothing new.
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-12-17 — section 8, The agent chat (not read); a privacy fix from #121's notes
 
 On `dev` at 1.12.0 plus #118–#120 (865273a).
