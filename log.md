@@ -2,6 +2,35 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-18 (evening) — section 10, The local server: who may use it, what it serves, starting and stopping
+
+The schedule's second run of the day: the earlier run finished section 9 after midnight UTC. On `dev` at 865273a, unchanged since that run.
+
+**Issues:** #115 (can be closed) and #121 (nothing ticked). **Own pull requests:** #122 is green and conflict-free. Today's reminder was already sent, so none was sent again.
+
+**Queued bug:** the Dupes mislabel. `dev` hasn't changed, so it's unchanged. Still deferred.
+
+**Read:**
+- in serve.js:
+  - "Who may use /__vault/" (`vaultGuard`, `handleBridge`, the shutdown route);
+  - "What this server hands out" (`STATIC_FILES`, `PAGE_CSP`, `baseHeaders`, the request handler);
+  - `browserCommands`, `isVaultStatus`, `probeExisting`, `requestShutdown` and the `--restart` path;
+- the page's `vaultFetch` and the script tags' integrity hashes;
+- sw.js and SECURITY.md.
+
+Tests: `security` (127 checks), `relay-pure` (92) and `launchers` (152), all passing.
+
+**Checked, not bugs:**
+- Host is checked on every request, before routing.
+- The relays refuse a foreign Origin, any Sec-Fetch-Site but same-origin or none, and anything but GET or HEAD without `X-Vault: 1`.
+- Static files are served by exact name only, so nothing else in the folder is reachable. Error pages never echo the address.
+- `--restart` only asks a server that answers `/__vault/status` like the vault to stop, waits up to 4 s, and otherwise says how to stop the old copy.
+- SECURITY.md lists "the vault's own Origin" as required, but the code accepts a request with no Origin. That's a simplification: a request with no Origin still needs the `X-Vault` header and a same-origin Sec-Fetch-Site. Not a bug.
+
+**Findings:** nothing new.
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-12-18 — section 9, The local server: AI relay, destinations and workspace
 
 On `dev` at 865273a (1.12.0 plus #118–#120).
