@@ -10439,6 +10439,21 @@ function safeArchivePath(name) {
   return parts;
 }
 
+/**
+ * Whether a path in a linked folder belongs to a folder kept private from the
+ * AI: the folder itself or anything below it, the Save-to-card backups of its
+ * cards (kept at _vault backups/<its folder>/…), or a card kept private in the
+ * trash (its record id in `keptPrivateIds`). An archive made without private
+ * folders leaves all of these out.
+ */
+function archivePathPrivate(isPrivate, keptPrivateIds, rootId, rel) {
+  const r = String(rel || "");
+  if (isPrivate(rootId, r)) return true;
+  const parts = r.split("/");
+  if (parts.length > 1 && parts[0].toLowerCase() === BACKUP_FOLDER_NAME.toLowerCase() && isPrivate(rootId, parts.slice(1).join("/"))) return true;
+  return !!(keptPrivateIds && keptPrivateIds.has(rootId + ":" + r));
+}
+
 /** A folder name in the archive for each linked folder, by id: its own name, made unique. */
 function archiveFolderNames(roots) {
   const used = new Set(), out = {};
@@ -19011,6 +19026,7 @@ function App() {
     const parts = [];
     const write = out ? (b) => out.write(b) : async (b) => { parts.push(b); };
     const isPrivate = makePrivateTest(settings);
+    const keptPrivate = new Set(settings.privateTrashed || []);
     const folders = archiveFolderNames(usable);
     const kept = [], items = [], unread = [];
     let privateLeft = 0;
@@ -19034,10 +19050,14 @@ function App() {
           await listAllFiles(root.handle, "", acc, (nm, rel) => {
             const lower = nm.toLowerCase();
             if (SKIP_DIRS.has(lower) && !(opts.includeBackups && lower === BACKUP_FOLDER_NAME)) return true;
-            if (!opts.includePrivate && isPrivate(root.id, rel)) { privateLeft++; return true; }
+            if (!opts.includePrivate && archivePathPrivate(isPrivate, null, root.id, rel)) { privateLeft++; return true; }
             return false;
           });
-          for (const f of acc) items.push({ folder, rel: f.rel, get: () => f.handle.getFile() });
+          for (const f of acc) {
+            // A card trashed out of a private folder is still private there.
+            if (!opts.includePrivate && archivePathPrivate(isPrivate, keptPrivate, root.id, f.rel)) { privateLeft++; continue; }
+            items.push({ folder, rel: f.rel, get: () => f.handle.getFile() });
+          }
         }
         kept.push(root);
       }

@@ -21,7 +21,7 @@ const { mod: V } = loadPureRegion([
   "aesExpandKey", "aesEncryptWords", "aesCtrLE", "winzipAesEncrypt", "winzipAesDecrypt",
   "makeZipWriter", "readZipDirectory", "readZipEntry", "safeArchivePath", "archiveFolderNames",
   "readArchiveManifest", "planArchiveRestore", "isArchiveFileName", "archiveFileName", "archiveReadme",
-  "crc32", "ARCHIVE_FORMAT", "ARCHIVE_CARDS_DIR", "ARCHIVE_MANIFEST", "ARCHIVE_DATA_FILE",
+  "crc32", "ARCHIVE_FORMAT", "ARCHIVE_CARDS_DIR", "ARCHIVE_MANIFEST", "ARCHIVE_DATA_FILE", "archivePathPrivate", "makePrivateTest",
 ]);
 
 const hex = (b) => Buffer.from(b).toString("hex");
@@ -259,6 +259,20 @@ function findPython() {
       "an archive the vault made is known, even renamed by the browser");
     t.ok(!V.isArchiveFileName("Ada.png") && !V.isArchiveFileName("rp-card-vault-data 20261021-120000.json"), "nothing else is");
     t.ok(/Restore from archive/.test(V.archiveReadme(Date.now(), true)) && /7-Zip/.test(V.archiveReadme(Date.now(), true)), "the README says how to restore and what opens it");
+  }
+
+  console.log("\nan archive without private folders leaves out their backups and trashed cards too");
+  {
+    const isPrivate = V.makePrivateTest({ privateFolders: ["r1::Noir"] });
+    const kept = new Set(["r1:_vault trash/Ada.png"]);
+    const priv = (rel) => V.archivePathPrivate(isPrivate, kept, "r1", rel);
+    t.ok(priv("Noir") && priv("Noir/Sub"), "the private folder and what's below it");
+    t.ok(priv("_vault backups/Noir") && priv("_vault backups/Noir/Sub") && priv("_vault backups/noir"),
+      "the Save-to-card backups of its cards, kept under _vault backups/Noir");
+    t.ok(priv("_vault trash/Ada.png"), "a card trashed out of it, still private in the trash");
+    t.ok(!priv("_vault backups") && !priv("_vault backups/Sci-Fi") && !priv("_vault trash") && !priv("_vault trash/Bram.png") && !priv("Noirish"),
+      "but not the backups folder itself, other folders' backups, the trash or other cards in it, or a folder that only starts with the name");
+    t.ok(!V.archivePathPrivate(isPrivate, kept, "r2", "_vault backups/Noir"), "and only in the linked folder the private one is in");
   }
 
   t.done();

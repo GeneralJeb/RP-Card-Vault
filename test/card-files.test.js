@@ -1034,6 +1034,8 @@ async function main() {
     // head and tail, so it can't tell them apart.
     const big = (order) => {
       const v3 = V.newCardPayload({ name: "Bram" });
+      // One fixed date: built a second apart, the two would differ near the start too.
+      v3.data.creation_date = v3.data.modification_date = 1700000000;
       v3.data.character_book = { entries: [] };
       for (let i = 0; i < 1200; i++) v3.data.character_book.entries.push({ id: i, keys: ["k" + i], content: "Lore entry " + i + " ".repeat(300), insertion_order: i === 850 ? order : 100, enabled: true });
       return new TextEncoder().encode(JSON.stringify(v3));
