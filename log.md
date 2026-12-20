@@ -2,6 +2,34 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-19 — section 11, Vault data: backups, export, import and the archive
+
+On `dev` at b1103f5 (#122 merged).
+
+**Issues:** #115 is closed now. #121 (round 5) still has nothing ticked. **Own pull requests:** none open. #122 was merged on 2026-12-19.
+
+**Queued bug:** the Dupes mislabel. #122 only touched the archive, so it's unchanged. Still deferred.
+
+**Read:**
+- automatic vault-data backups: `autoBackupTarget`, `autoBackupDue`, `backupOutweighs`, `vaultDataFilesToPrune` and `backupVaultData`, with its restore offer;
+- `applyVaultData`;
+- the WinZip AES archive: `winzipAesKeys`, `winzipAesDecrypt`, `readZipEntry` and `safeArchivePath`;
+- the problem log (`logProblem`, `formatProblemLog`).
+
+Tests: `archive` (76 checks), `store` (99) and `problem-log` (54), all passing.
+
+**Checked, not bugs:**
+- A wrong password is refused twice: by WinZip's 2-byte check, and then by the 10-byte HMAC over the data. So the 1-in-65,536 chance of the short check passing doesn't let a wrong password through.
+- A backup that holds far more than the vault does now is never pruned and is offered back. An empty vault writes no new backup until it has something of its own, so the real backups aren't pushed out.
+- The problem log is kept in memory only. The server already scrubs keys from its errors.
+
+**Suspected, not reproduced:**
+- `safeArchivePath` (archive restore) refuses COM1–9 and LPT1–9 but not COM¹/COM²/COM³ and LPT¹/LPT²/LPT³. Windows also treats those as devices, and serve.js and the page's file-name cleaner (line 1200) both include them. Archives the vault makes never hold such names, because its own cleaner prefixes `_`. A foreign archive could, and what Windows' File System Access would do with such a name can't be tested here (Linux). Nothing was changed.
+
+**Findings:** nothing confirmed.
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-12-18 (evening) — section 10, The local server: who may use it, what it serves, starting and stopping
 
 The schedule's second run of the day: the earlier run finished section 9 after midnight UTC. On `dev` at 865273a, unchanged since that run.
