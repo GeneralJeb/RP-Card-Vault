@@ -2,6 +2,35 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-20 — section 12, Launchers, packaging and CI
+
+On `dev` at b1103f5.
+
+**Issues:** #121 (round 5), with nothing ticked. **Own pull requests:** none open at the start.
+
+**Queued bug:** the Dupes mislabel. `dev` hasn't changed, so it's unchanged. Still deferred.
+
+**Read:**
+- `start.sh` and `stop.sh`, with their `vault.local` parsing and the Python fallback's staged copy;
+- the vault.local and Node-finding parts of `Start RP Card Vault.bat`;
+- the line endings of every launcher, against `.gitattributes`;
+- `.github/workflows/test.yml` and `release.yml`'s copy list;
+- the version in package.json, serve.js and the page;
+- README's "Tested on", and HOW TO RUN.txt.
+
+Tests: `launchers` (152 checks) and `release` (106 checks before the fix), both passing.
+
+**Findings:**
+- **Confirmed: HOW TO RUN.txt, which comes with the download, sent readers to files the download doesn't have.** Its "Running the tests" part said to run `npm install` and `npm test` and to "See docs\development.md". The zip has no tests, no package.json and no development notes, and #109's links fix only covered README.md. Reproduced with a new release.test check (every file HOW TO RUN.txt names must be in the zip), which fails on `dev`. Fixed in [#123](https://github.com/GeneralJeb/RP-Card-Vault/pull/123).
+
+**Checked, not bugs:**
+- start.sh, stop.sh and the .bat read `vault.local` the same way: trimmed, the first word of the port, and 8790 for anything that isn't a number.
+- The Windows files are CRLF and the Unix ones LF, as `.gitattributes` says.
+- The version is 1.12.0 in all its places.
+- README's "Node.js 20 and 24" while CI runs only 20 was already noted for the owner on 2026-12-11. It's unchanged and not counted again.
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-12-19 — section 11, Vault data: backups, export, import and the archive
 
 On `dev` at b1103f5 (#122 merged).
