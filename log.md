@@ -2,6 +2,33 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-21 — section 13, The grid and the card panel
+
+On `dev` at b1103f5, unchanged.
+
+**Issues:** #121 (round 5), with nothing ticked. **Own pull requests:** #123 is green and conflict-free, and a day has passed since its ready-to-merge notification. A "Still waiting for you to merge" reminder was sent.
+
+**Queued bug:** the Dupes mislabel. `dev` hasn't changed, so it's unchanged. Still deferred.
+
+**Read:**
+- `Inspector`: how its body loads and resets when the card changes, the tab reset, the picture viewer, the Raw tab's file read, `setField`, `exportCopy` and `copyOriginal`;
+- `InspectorAiTab`'s state, `ListInput` and `OrderInput`;
+- the app's keyboard handler, the sidebar's "/" handler, the context menu's and the picture viewer's (capture, `stopImmediatePropagation`).
+
+Tests: `themes` (132 checks) and `ai-ui` (285), both passing. `browser` passed in the full run on this same `dev` on 2026-12-20.
+
+**Checked, not bugs:**
+- A different card blanks the panel's body before the new one loads, and the tab goes back to Overview.
+- A picture still being read when you move on is dropped, not shown.
+- The Raw tab's read ignores an answer for a card no longer shown.
+- A lorebook key box commits when focus leaves it, before a click on another card is handled, so its change goes to the right card.
+- Card keys (f, s, arrows, Escape) are skipped while typing, while a dialog or menu is up, and with Ctrl, Alt or Cmd held. The picture viewer catches keys first, so none reach the card behind it.
+- The inspector opens no dialogs of its own, so there are none that the key handler doesn't know about.
+
+**Findings:** nothing found.
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-12-20 — section 12, Launchers, packaging and CI
 
 On `dev` at b1103f5.
