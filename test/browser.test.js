@@ -751,6 +751,33 @@ async function main() {
       await page.waitForFunction(() => !Array.from(document.querySelectorAll(".cardTile")).some((e) => /Nell Editor/.test(e.textContent)));
     });
 
+    await step("a folder can't be rescanned while a scan runs, so Stop reaches the one scan", async () => {
+      // Each file read waits until it's let go, so the scan stays running. The
+      // reads waiting at once are the scans running at once.
+      await page.evaluate(() => {
+        const H = FileSystemFileHandle.prototype;
+        window.__heldGetFile = H.getFile;
+        window.__held = [];
+        H.getFile = function () {
+          const me = this, args = arguments;
+          return new Promise((res) => window.__held.push(() => res(window.__heldGetFile.apply(me, args))));
+        };
+      });
+      await page.getByRole("button", { name: "Rescan", exact: true }).click();
+      await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
+      await page.waitForFunction(() => window.__held.length === 1);
+      await page.locator(".folder-tree, body").first().getByText("Cards", { exact: true }).first().click({ button: "right" });
+      await page.getByText("Rescan this folder").first().click();
+      await page.waitForTimeout(400);
+      t.eq(await page.evaluate(() => window.__held.length), 1, "\"Rescan this folder\" starts no second scan while one runs");
+      await page.keyboard.press("Escape");
+      await page.evaluate(() => {
+        FileSystemFileHandle.prototype.getFile = window.__heldGetFile;
+        for (const go of window.__held.splice(0)) go();
+      });
+      await page.getByRole("button", { name: "Rescan", exact: true }).waitFor();
+    });
+
     await step("a card in a Reference folder can't be saved to its file", async () => {
       const setRole = async (role) => {
         await page.locator(".folder-tree, body").first().getByText("Cards", { exact: true }).first().click({ button: "right" });

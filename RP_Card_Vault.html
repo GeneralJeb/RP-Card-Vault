@@ -20387,11 +20387,14 @@ function App() {
           label: "Reset to the default rule", icon: "↺", color: "muted",
           onClick: () => setFolderDupeMode(key, null),
         } : { sep: true }),
-        { label: "Rescan this folder", icon: "↻", color: "cyan", onClick: () => runScan(root.id, false) },
+        // Not while a scan runs: a second one would take Stop from the first,
+        // which would then carry on to the end.
+        { label: "Rescan this folder", icon: "↻", color: "cyan", disabled: scan.running,
+          hint: scan.running ? "a scan is running" : "", onClick: () => runScan(root.id, false) },
       ],
     });
   }, [folderRoles, records, settings, setFolderRole, setRootRole, newFolder, patchSettings, showToast, runScan,
-      dupeMode, dupeExcluder, setFolderDupeMode]);
+      dupeMode, dupeExcluder, setFolderDupeMode, scan.running]);
 
   const openCardMenu = useCallback((rec, e) => {
     e.preventDefault();
