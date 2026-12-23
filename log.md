@@ -2,6 +2,44 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-22 — section 14, Dialogs, Settings and the app's wiring (scans)
+
+On `dev` at b1103f5, unchanged.
+
+**Issues:** #121 (round 5), with nothing ticked. **Own pull requests:** #123 is green and conflict-free, waiting since 2026-12-21. Today's "Still waiting for you to merge" reminder was sent.
+
+**Queued bug:** the Dupes mislabel. `dev` hasn't changed, so it's unchanged. Still deferred.
+
+**Read:** `17. MAIN APP`, its scan wiring:
+- `runScan`, from start to end: the stop object, the merge into state, the folder records, the toast and the backup after it;
+- every place a scan starts: 19 call sites, from the toolbar, the folder menu, the RootsModal, saves, restores and moves;
+- the jobs that refuse while `scan.running`;
+- the Stop button.
+
+**Findings:**
+- **Confirmed: Stop didn't stop a scan after "Rescan this folder" was used during it.** The folder menu's item wasn't disabled during a scan, unlike the toolbar's Rescan. A second `runScan` replaces `stopRef.current`, so Stop reached only the second scan, and the first ran to the end.
+
+  Reproduced in Chromium on 2,500 changed JSON cards:
+
+  | | Stop → idle | files read after Stop |
+  |---|---|---|
+  | control | 0.8 s | 26 |
+  | with "Rescan this folder" first (`dev`) | 5.9 s | ~2,400 |
+  | fixed | 0.9 s | 18 |
+
+  Fixed in [#124](https://github.com/GeneralJeb/RP-Card-Vault/pull/124). Its new browser step holds file reads and counts the scans waiting: 2 on `dev`, 1 with the fix.
+
+**Suspected, not reproduced:** the quiet rescans after the vault's own writes call `runScan` without that check too:
+- Save to card from the panel;
+- putting a backup back;
+- moves (`runScanRef.current(..., { quiet: true })`).
+
+One started during a scan should take Stop the same way. Most of their buttons are disabled during a scan, and the panel's Save to card wasn't tried. Left as it is.
+
+**Queued:** the Dupes mislabel (unchanged).
+
+The rotation goes back to section 1 next.
+
 ## 2026-12-21 — section 13, The grid and the card panel
 
 On `dev` at b1103f5, unchanged.
