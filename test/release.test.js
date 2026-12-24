@@ -5,8 +5,7 @@
  *   node test/release.test.js
  *
  *   - lib/ holds the exact files the page pins by hash, every one is served
- *     and cached for offline use, and each has a cdnjs fallback with the same
- *     hash
+ *     and cached for offline use, and nothing is loaded from the internet
  *   - the page, serve.js, package.json, package-lock.json and the newest
  *     CHANGELOG heading all name the same version
  *   - serve.js refuses Node older than 20 up front, in a message even an old
@@ -29,21 +28,26 @@ const sw = read("sw.js");
 const relay = require("../serve.js");
 
 console.log("\nthe bundled libraries are the files the page pins");
-const localTags = [...page.matchAll(/<script src="lib\/([^"]+)" integrity="(sha512-[^"]+)" data-local="1"><\/script>\n<script>window\.(\w+) \|\| document\.write\('<script src="(https:\/\/cdnjs\.cloudflare\.com\/[^"]+)" integrity="(sha512-[^"]+)" crossorigin="anonymous" referrerpolicy="no-referrer"><\\\/script>'\)<\/script>/g)];
+const localTags = [...page.matchAll(/<script src="lib\/([^"]+)" integrity="(sha512-[^"]+)" data-local="1"><\/script>/g)];
 t.eq(localTags.map((m) => m[1]).join(" "), "react.production.min.js react-dom.production.min.js babel.min.js jszip.min.js",
   "React, ReactDOM, Babel and JSZip load from lib/, in that order");
-for (const [, file, hash, global, cdn, cdnHash] of localTags) {
+for (const [, file, hash] of localTags) {
   const buf = fs.readFileSync(path.join(ROOT, "lib", file));
   t.eq("sha512-" + crypto.createHash("sha512").update(buf).digest("base64"), hash, "lib/" + file + " matches its pinned hash");
-  t.eq(cdnHash, hash, file + ": the cdnjs fallback is pinned to the same hash");
-  t.eq(path.basename(cdn), file, file + ": the fallback is the same file");
   t.ok(new RegExp('"/lib/' + reEscape(file) + '": "lib/' + reEscape(file) + '"').test(serveSrc), "serve.js serves lib/" + file);
   t.ok(sw.indexOf('"/lib/' + file + '"') >= 0, "the service worker keeps lib/" + file + " for offline use");
-  t.ok(["React", "ReactDOM", "Babel", "JSZip"].indexOf(global) >= 0, file + ": the fallback checks window." + global);
 }
-const otherScripts = [...page.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map((m) => m[1]).filter((s) => !/^lib\//.test(s) && !localTags.some((m) => m[4] === s));
-t.eq(otherScripts.length, 0, "no other script loads from anywhere but lib/ and those fallbacks", otherScripts);
-t.ok(/if \(e\.target\.getAttribute\("data-local"\)\) return;/.test(page), "a missing local library doesn't paint the failure panel (the fallback loads next)");
+const otherScripts = [...page.matchAll(/<script\b[^>]*\bsrc=["']?([^"' >]+)/g)].map((m) => m[1]).filter((s) => !/^lib\//.test(s));
+t.eq(otherScripts.length, 0, "no script loads from anywhere but lib/", otherScripts);
+t.ok(!/https?:\/\/[^"'\s)]*\.(js|css)\b/i.test(page) && page.indexOf("document.write") < 0,
+  "and nothing in the page loads a script or style from the internet (no fallback is written in)");
+t.ok(/The lib folder is missing next to RP_Card_Vault\.html\. Download the full release and copy the whole folder\./.test(page),
+  "a missing library stops the page with a message saying what to do");
+{
+  const csp = (serveSrc.match(/const PAGE_CSP = \[([\s\S]*?)\]\.join/) || [])[1] || "";
+  t.ok(csp.length > 50 && !/https?:|\*|\b[a-z0-9-]+\.[a-z]{2,}\b/i.test(csp.replace(/'[a-z-]+'/g, "")),
+    "the page's security policy names no outside host: only the vault's own address", csp.replace(/\s+/g, " "));
+}
 t.ok(/^lib\/\*\* -text -diff/m.test(read(".gitattributes")), "git never rewrites the libraries' bytes (line endings would break their hashes)");
 const licenses = read("lib/LICENSES.md");
 for (const [, file] of localTags) t.ok(licenses.indexOf("`" + file + "`") >= 0, "lib/LICENSES.md lists " + file);
@@ -150,6 +154,12 @@ t.ok(/awk -v v="## \$VERSION"/.test(relYml) && /--notes-file notes\.md/.test(rel
   const readmeLinks = [...read("README.md").matchAll(/\]\(([^)#\s]+)/g)].map((m) => decodeURIComponent(m[1])).filter((l) => !/^[a-z]+:/i.test(l));
   t.ok(readmeLinks.length > 3 && readmeLinks.every((l) => shipped.indexOf(l) >= 0),
     "every file README.md links to is in the release zip (" + readmeLinks.join(", ") + ")", readmeLinks.filter((l) => shipped.indexOf(l) < 0));
+  // HOW TO RUN.txt comes with the zip as well: a file it names (outside a web
+  // address) must be one the zip has.
+  const howTo = read("HOW TO RUN.txt").replace(/https?:\/\/\S+/g, "");
+  const howToFiles = [...howTo.matchAll(/(?:[\w-]+[\\/])*[\w-]+\.md\b/g)].map((m) => m[0].replace(/\\/g, "/"));
+  t.ok(howToFiles.length > 0 && howToFiles.every((f) => shipped.indexOf(f) >= 0),
+    "every file HOW TO RUN.txt names is in the release zip (" + [...new Set(howToFiles)].join(", ") + ")", howToFiles.filter((f) => shipped.indexOf(f) < 0));
   t.ok(/zip -qr "\$DIR\.zip" "\$DIR"/.test(relYml) && /--notes-file notes\.md "\$DIR\.zip"/.test(relYml), "and it's attached to the release");
 
   // Without Node, the launcher serves a copy of the app's files: the same list.

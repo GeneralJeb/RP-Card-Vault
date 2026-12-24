@@ -751,6 +751,33 @@ async function main() {
       await page.waitForFunction(() => !Array.from(document.querySelectorAll(".cardTile")).some((e) => /Nell Editor/.test(e.textContent)));
     });
 
+    await step("a folder can't be rescanned while a scan runs, so Stop reaches the one scan", async () => {
+      // Each file read waits until it's let go, so the scan stays running. The
+      // reads waiting at once are the scans running at once.
+      await page.evaluate(() => {
+        const H = FileSystemFileHandle.prototype;
+        window.__heldGetFile = H.getFile;
+        window.__held = [];
+        H.getFile = function () {
+          const me = this, args = arguments;
+          return new Promise((res) => window.__held.push(() => res(window.__heldGetFile.apply(me, args))));
+        };
+      });
+      await page.getByRole("button", { name: "Rescan", exact: true }).click();
+      await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
+      await page.waitForFunction(() => window.__held.length === 1);
+      await page.locator(".folder-tree, body").first().getByText("Cards", { exact: true }).first().click({ button: "right" });
+      await page.getByText("Rescan this folder").first().click();
+      await page.waitForTimeout(400);
+      t.eq(await page.evaluate(() => window.__held.length), 1, "\"Rescan this folder\" starts no second scan while one runs");
+      await page.keyboard.press("Escape");
+      await page.evaluate(() => {
+        FileSystemFileHandle.prototype.getFile = window.__heldGetFile;
+        for (const go of window.__held.splice(0)) go();
+      });
+      await page.getByRole("button", { name: "Rescan", exact: true }).waitFor();
+    });
+
     await step("a card in a Reference folder can't be saved to its file", async () => {
       const setRole = async (role) => {
         await page.locator(".folder-tree, body").first().getByText("Cards", { exact: true }).first().click({ button: "right" });
@@ -1292,6 +1319,27 @@ async function main() {
       t.ok(saved.some((x) => /^u-[a-z0-9-]+:Only the default picture.$/.test(x)), "the card has the flag, with its note", saved);
     });
 
+    await step("an edited creator and version show in search and the card panel before saving, as an edited name does", async () => {
+      await tile("Bram Lighthouse").click();
+      await page.getByText("Fields", { exact: true }).click();
+      const creator = page.getByLabel("Creator", { exact: true }), version = page.getByLabel("Version", { exact: true });
+      const was = [await creator.inputValue(), await version.inputValue()];
+      await creator.fill("Zed Zebrawright");
+      await version.fill("9.9");
+      const search = page.getByPlaceholder("Search  /");
+      await search.fill("zebrawright");
+      let found = false;
+      for (let i = 0; i < 20 && !found; i++) { found = (await tile("Bram Lighthouse").count()) > 0; if (!found) await wait(150); }
+      t.ok(found, "searching for the new creator finds the card");
+      await search.fill("");
+      t.ok(await page.getByText("v9.9", { exact: true }).first().isVisible(), "and the card panel shows the new version");
+      // Put them back: the steps below expect Bram as he was.
+      await tile("Bram Lighthouse").click();
+      await page.getByText("Fields", { exact: true }).click();
+      await creator.fill(was[0]);
+      await version.fill(was[1]);
+    });
+
     await step("the flag dialog links to Your own flags in Settings", async () => {
       await tile("Bram Lighthouse").click({ button: "right" });
       await page.getByText(/^Flag this card/).hover();
@@ -1687,6 +1735,35 @@ async function main() {
       t.eq(await p.locator(".cardTile").count(), 0, "the vault itself isn't opened");
     };
 
+    await step("Dupes doesn't count copies in a Reference folder as ones it can clear", async () => {
+      const bytes = cardPng({ name: "Rhea Reference", description: "Kept on the reference shelf." }, [70, 90, 150]);
+      await writeFiles(page, "RhLib", [["Rhea Reference.png", bytes]]);
+      await writeFiles(page, "RhShelf", [["Rhea Reference.png", bytes]]);
+      await page.getByRole("button", { name: "Folders", exact: true }).click();
+      for (const name of ["RhLib", "RhShelf"]) {
+        await page.evaluate((n) => { window.__pickFolder = n; }, name);
+        await page.getByRole("button", { name: "+ Add folder" }).click();
+        await page.getByText(name, { exact: true }).first().waitFor();
+      }
+      await page.getByRole("button", { name: "Close", exact: true }).click();
+      for (let i = 0; i < 50 && (await tile("Rhea Reference").count()) < 2; i++) await wait(200);
+      const redundantNow = async () => {
+        await page.getByRole("button", { name: /^Dupes/ }).click();
+        await page.getByRole("button", { name: /^Exact copies \(/ }).click();
+        const n = Number(((await page.getByRole("button", { name: /Trash redundant \(/ }).innerText()).match(/\((\d+)\)/) || [])[1]);
+        await page.getByRole("button", { name: "Close", exact: true }).click();
+        return n;
+      };
+      const before = await redundantNow();
+      await page.locator(".folder-tree, body").first().getByText("RhShelf", { exact: true }).first().click({ button: "right" });
+      await page.getByText(/^Role: /).hover();
+      await page.getByText("Reference", { exact: true }).last().click();
+      await wait(300);
+      const after = await redundantNow();
+      // The spare copy is now in a Reference folder, which is never written to: it can't be cleared.
+      t.eq(after, before - 1, "once its folder is Reference, the spare copy no longer counts toward Trash redundant (" + before + " → " + after + ")");
+    });
+
     await step("a folder whose last subfolder is deleted shows none after a rescan", async () => {
       await writeFiles(page, "Solo/Onlysub", [["Ola Only.png", cardPng({ name: "Ola Only", description: "Lives in the only subfolder." }, [60, 120, 180])]]);
       await page.evaluate(() => { window.__pickFolder = "Solo"; });
@@ -1705,6 +1782,48 @@ async function main() {
       t.eq(await tile("Ola Only").count(), 0, "its card leaves the index");
       for (let i = 0; i < 30 && (await sub.count()); i++) await wait(200);
       t.eq(await sub.count(), 0, "and the deleted subfolder is gone from the folder tree");
+    });
+
+    await step("clearing a Version drift group brings the older version's vault tags to the one kept", async () => {
+      await writeFiles(page, "Drift", [["Vera old.png", cardPng({ name: "Vera Version", creator: "Ana Author", description: "A cartographer of drowned towns. First draft." }, [120, 40, 160])]]);
+      await wait(1100);   // the newer file is the one Dupes keeps
+      await writeFiles(page, "Drift", [["Vera new.png", cardPng({ name: "Vera Version", creator: "Ana Author", description: "A cartographer of drowned towns, now with a boat." }, [130, 50, 170])]]);
+      await page.evaluate(() => { window.__pickFolder = "Drift"; });
+      await page.getByRole("button", { name: "Folders", exact: true }).click();
+      await page.getByRole("button", { name: "+ Add folder" }).click();
+      await page.getByText(/Added Drift/).first().waitFor();
+      await page.getByRole("button", { name: "Close", exact: true }).click();
+      const openDrift = async () => {
+        await page.getByRole("button", { name: /^Dupes/ }).click();
+        await page.getByRole("button", { name: /^Version drift \(/ }).click();
+      };
+      // The older one: give it a vault-only tag, from the group's own row.
+      await openDrift();
+      await page.getByText("Drift / Vera old.png", { exact: true }).click();
+      await page.getByText(/^Tags & Notes/).click();
+      const vaultBox = page.getByPlaceholder("add tag, Enter to commit").nth(1);
+      await vaultBox.fill("from-the-draft");
+      await vaultBox.press("Enter");
+      await openDrift();
+      await page.getByRole("button", { name: "trash the other 1" }).click();
+      await page.getByText("Before clearing these versions").waitFor();
+      const box = page.locator(".version-carry input[type=checkbox]");
+      t.ok(await box.isChecked(), "it asks first, with the box to bring them already ticked");
+      t.ok(/Bring tags from 1 older version to the one you keep/.test(await page.locator(".version-carry").innerText()), "and says what comes", await page.locator(".version-carry").innerText());
+      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      const keptTags = () => page.evaluate(async () => {
+        const db = await new Promise((res) => { const r = indexedDB.open("rpCardVault"); r.onsuccess = () => res(r.result); });
+        const cards = await new Promise((res) => { const q = db.transaction("cards").objectStore("cards").getAll(); q.onsuccess = () => res(q.result); });
+        const kept = cards.find((c) => c.file === "Vera new.png");
+        const e = kept && await new Promise((res) => { const q = db.transaction("edits").objectStore("edits").get(kept.fp); q.onsuccess = () => res(q.result); });
+        return (e && e.vaultTags) || [];
+      });
+      let tags = [];
+      for (let i = 0; i < 50 && tags.indexOf("from-the-draft") < 0; i++) { tags = await keptTags(); if (tags.indexOf("from-the-draft") < 0) await wait(200); }
+      t.ok(tags.indexOf("from-the-draft") >= 0, "the version kept now has the older one's vault tag", tags);
+      for (let i = 0; i < 50 && (await listFiles(page, "Drift"))["Vera old.png"]; i++) await wait(200);
+      t.ok(!(await listFiles(page, "Drift"))["Vera old.png"], "and the older version went to the trash");
+      await page.keyboard.press("Escape");
     });
 
     if (reloadCrashes) await step("after a reload on a real 153 browser, the notice comes up instead of a crash", async () => {

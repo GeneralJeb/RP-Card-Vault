@@ -9,7 +9,7 @@
  *
  *   npm install --no-save jsdom react@18 react-dom@18 fake-indexeddb @babel/standalone@7.23.9
  *
- * The Babel version matters — 7.23.9 is what the page loads from cdnjs, and
+ * The Babel version matters — 7.23.9 is the copy the page loads from lib/, and
  * Babel 8 silently normalises things Babel 7 does not.
  */
 

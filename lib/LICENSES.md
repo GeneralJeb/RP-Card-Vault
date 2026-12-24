@@ -1,9 +1,9 @@
 # Third-party libraries
 
-The page loads these four files from this folder, so the vault starts without
-an internet connection. They are byte-for-byte the cdnjs copies the page used
-before; the page pins each one's SHA-512 hash (its `integrity` attribute), and
-`test/release.test.js` checks the files still match.
+The page loads these four files from this folder, and only from here: it
+never loads anything from the internet. They are byte-for-byte the cdnjs
+copies listed below; the page pins each one's SHA-512 hash (its `integrity`
+attribute), and `test/release.test.js` checks the files still match.
 
 | File | Library | Version | License | Source |
 | --- | --- | --- | --- | --- |
@@ -20,10 +20,10 @@ Crimson Pro, JetBrains Mono and Outfit, as WOFF2 files from Google Fonts with
 License 1.1; each one's license, with its copyright line, is in
 `fonts/OFL-<name>.txt`.
 
-To change a version of a library, replace the file, put its new hash in both of its
-`integrity` attributes in `RP_Card_Vault.html` (the local tag and the cdnjs
-fallback), update this table, and put the new `LIB_HASH` in `sw.js` (`npm test`
-prints it), so offline copies fetch the new file.
+To change a version of a library, replace the file, put its new hash in its
+`integrity` attribute in `RP_Card_Vault.html`, update this table, and put the
+new `LIB_HASH` in `sw.js` (`npm test` prints it), so offline copies fetch the
+new file.
 
 ## Copyright notices
 

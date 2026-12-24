@@ -164,14 +164,18 @@ kbd {
       'border-radius:6px;padding:12px;overflow:auto;white-space:pre-wrap;word-break:break-word;color:#b85450;max-height:340px">' +
       esc(detail) + '</pre>' +
       '<div style="font-size:12px;color:#9a978f;margin-top:16px">' +
-      'If this mentions a script that failed to load, the libraries in the lib folder are missing ' +
-      'and cdnjs could not be reached. Keep the lib folder next to RP_Card_Vault.html, or connect to the internet.' +
+      'If this mentions a script that failed to load, the lib folder is missing next to RP_Card_Vault.html. ' +
+      'Download the full release and copy the whole folder.' +
       '</div></div>';
   }
   window.addEventListener("error", function (e) {
     if (e && e.target && e.target.tagName === "SCRIPT") {
-      // A missing local library isn't fatal: the cdnjs copy loads next.
-      if (e.target.getAttribute("data-local")) return;
+      // The libraries load only from lib/: nothing is fetched from the internet.
+      if (e.target.getAttribute("data-local")) {
+        panel("The lib folder is missing next to RP_Card_Vault.html. Download the full release and copy the whole folder.",
+          "Failed to load: " + (e.target.src || "(inline)"));
+        return;
+      }
       panel("A required script could not be loaded.", "Failed to load: " + (e.target.src || "(inline)"));
       return;
     }
@@ -189,24 +193,19 @@ kbd {
       panel("The app never mounted.",
         "React: " + (typeof window.React) + "\nReactDOM: " + (typeof window.ReactDOM) +
         "\nBabel: " + (typeof window.Babel) +
-        "\n\nIf these are 'undefined', the libraries (lib folder, or cdnjs) did not load.");
+        "\n\nIf these are 'undefined', the libraries in the lib folder did not load: download the full release and copy the whole folder.");
     }
   }, 12000);
 })();
 </script>
 
 <!-- React, ReactDOM, Babel and JSZip ship in lib/, so the vault starts on a
-     computer with no internet. When a local copy is missing (an older install
-     that was given only the new page and serve.js, say), the line after it
-     loads the same file from cdnjs. Both are checked against the same hash. -->
+     computer with no internet and never loads anything from outside. Each is
+     checked against its pinned hash. -->
 <script src="lib/react.production.min.js" integrity="sha512-8Q6Y9XnTbOE+JNvjBQwJ2H8S+UV4uA6hiRykhdtIyDYZ2TprdNmWOUaKdGzOhyr4dCyk287OejbPvwl7lrfqrQ==" data-local="1"></script>
-<script>window.React || document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js" integrity="sha512-8Q6Y9XnTbOE+JNvjBQwJ2H8S+UV4uA6hiRykhdtIyDYZ2TprdNmWOUaKdGzOhyr4dCyk287OejbPvwl7lrfqrQ==" crossorigin="anonymous" referrerpolicy="no-referrer"><\/script>')</script>
 <script src="lib/react-dom.production.min.js" integrity="sha512-MOCpqoRoisCTwJ8vQQiciZv0qcpROCidek3GTFS6KTk2+y7munJIlKCVkFCYY+p3ErYFXCjmFjnfTTRSC1OHWQ==" data-local="1"></script>
-<script>window.ReactDOM || document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js" integrity="sha512-MOCpqoRoisCTwJ8vQQiciZv0qcpROCidek3GTFS6KTk2+y7munJIlKCVkFCYY+p3ErYFXCjmFjnfTTRSC1OHWQ==" crossorigin="anonymous" referrerpolicy="no-referrer"><\/script>')</script>
 <script src="lib/babel.min.js" integrity="sha512-OG8Ewzlpr7HnTHwrXzN256M6xbPdDJdurFYIRh0vRHOeFsL0S9yIwHiWSA2kopUevhG/ta4qyVVc2hCRSJy2MQ==" data-local="1"></script>
-<script>window.Babel || document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js" integrity="sha512-OG8Ewzlpr7HnTHwrXzN256M6xbPdDJdurFYIRh0vRHOeFsL0S9yIwHiWSA2kopUevhG/ta4qyVVc2hCRSJy2MQ==" crossorigin="anonymous" referrerpolicy="no-referrer"><\/script>')</script>
 <script src="lib/jszip.min.js" integrity="sha512-XMVd28F1oH/O71fzwBnV7HucLxVwtxf26XV8P4wPk26EDxuGZ91N8bsOttmnomcCD3CS5ZMRL50H0GgOHvegtg==" data-local="1"></script>
-<script>window.JSZip || document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" integrity="sha512-XMVd28F1oH/O71fzwBnV7HucLxVwtxf26XV8P4wPk26EDxuGZ91N8bsOttmnomcCD3CS5ZMRL50H0GgOHvegtg==" crossorigin="anonymous" referrerpolicy="no-referrer"><\/script>')</script>
 <!-- data-presets="react" is deliberate: it keeps Babel from down-levelling to
      ES5, which would require a regeneratorRuntime we don't ship. JSX is the
      only transform we actually need. -->
@@ -3884,6 +3883,42 @@ function mergeEditRecords(mine, other, fp, now) {
 }
 
 /**
+ * Clearing a Version drift group: what the older versions' vault-only things
+ * (notes, vault tags, flags, rating, favourite) would bring to the version
+ * kept, through mergeEditRecords (tags and flags pooled, notes joined, the
+ * higher rating, either favourite). Only those: unsaved field edits, card
+ * tags, pending proposals, sent marks and saved AI answers belong to the
+ * other version's text and never move. Returns null when the older versions
+ * hold none of them, else { patch, kinds, from }: `patch` for the keeper's
+ * record, `kinds` what moves ("notes", "tags", "flags", "rating"), `from` how
+ * many older versions it comes from.
+ */
+function versionCarryPlan(keeperEdit, olderEdits, now) {
+  const pick = (e) => ({ vaultTags: vaultTagsOf(e), flags: flagsOf(e), notes: (e && e.notes) || "", rating: (e && e.rating) || 0, favorite: !!(e && e.favorite) });
+  const has = (e) => { const p = pick(e); return { notes: !!String(p.notes).trim(), tags: p.vaultTags.length > 0, flags: p.flags.length > 0, rating: p.rating > 0 || p.favorite }; };
+  const kinds = new Set();
+  let from = 0, acc = pick(keeperEdit);
+  for (const e of olderEdits || []) {
+    const h = has(e);
+    if (!h.notes && !h.tags && !h.flags && !h.rating) continue;
+    from++;
+    for (const k of Object.keys(h)) if (h[k]) kinds.add(k);
+    const m = mergeEditRecords(acc, pick(e), "", now);
+    acc = { vaultTags: m.vaultTags, flags: m.flags, notes: m.notes, rating: Math.max(acc.rating || 0, (e && e.rating) || 0), favorite: m.favorite };
+  }
+  if (!from) return null;
+  return { patch: acc, kinds: ["notes", "tags", "flags", "rating"].filter((k) => kinds.has(k)), from };
+}
+
+/** The line that asks: "Bring notes, tags and rating from 2 older versions to the one you keep". */
+function versionCarryText(plans) {
+  const kinds = new Set(), from = (plans || []).reduce((n, p) => { p.kinds.forEach((k) => kinds.add(k)); return n + p.from; }, 0);
+  const list = ["notes", "tags", "flags", "rating"].filter((k) => kinds.has(k));
+  const named = list.length > 1 ? list.slice(0, -1).join(", ") + " and " + list[list.length - 1] : list[0] || "notes";
+  return "Bring " + named + " from " + from + " older version" + (from === 1 ? "" : "s") + " to the one you keep" + ((plans || []).length > 1 ? " (in each group)" : "");
+}
+
+/**
  * A card's notes, favourite, rating, flags, vault-only tags and unsaved
  * changes are kept under a fingerprint of its name, description and first
  * message, so that copies of one card share them. When a rescan finds a file
@@ -4333,6 +4368,26 @@ function signatureSimilarity(x, y) {
   let same = 0;
   for (let i = 0; i < SIMILAR_HASHES; i++) if (x[i] === y[i]) same++;
   return same / SIMILAR_HASHES;
+}
+
+/**
+ * The cards Find similar cards compares, from the wording signature each
+ * record has kept since 1.8.3 (worked out at scan by the same steps), so no
+ * card's text has to be read: { items: [{ id, fp, sig }], short, needText }.
+ * A record with no signature yet (undefined) is listed in `needText`, for its
+ * text to be read instead; null means its text was too short to compare.
+ * `skip(r)` leaves a card out (in the trash, or excluded from Dupes).
+ */
+function similarItemsFromRecords(records, skip) {
+  const items = [], needText = [];
+  let short = 0;
+  for (const r of records || []) {
+    if (!r || !r.ok || (skip && skip(r))) continue;
+    if (r.simSig === undefined) { needText.push(r.id); continue; }
+    if (!r.simSig) { short++; continue; }
+    items.push({ id: r.id, fp: r.fp, sig: r.simSig });
+  }
+  return { items, short, needText };
 }
 
 /**
@@ -10384,6 +10439,21 @@ function safeArchivePath(name) {
   return parts;
 }
 
+/**
+ * Whether a path in a linked folder belongs to a folder kept private from the
+ * AI: the folder itself or anything below it, the Save-to-card backups of its
+ * cards (kept at _vault backups/<its folder>/…), or a card kept private in the
+ * trash (its record id in `keptPrivateIds`). An archive made without private
+ * folders leaves all of these out.
+ */
+function archivePathPrivate(isPrivate, keptPrivateIds, rootId, rel) {
+  const r = String(rel || "");
+  if (isPrivate(rootId, r)) return true;
+  const parts = r.split("/");
+  if (parts.length > 1 && parts[0].toLowerCase() === BACKUP_FOLDER_NAME.toLowerCase() && isPrivate(rootId, parts.slice(1).join("/"))) return true;
+  return !!(keptPrivateIds && keptPrivateIds.has(rootId + ":" + r));
+}
+
 /** A folder name in the archive for each linked folder, by id: its own name, made unique. */
 function archiveFolderNames(roots) {
   const used = new Set(), out = {};
@@ -15816,7 +15886,7 @@ function IngestModal({ roots, records, settings, tagMeta, folderRoles, dupeExclu
   );
 }
 
-function DupesModal({ similar, onFindSimilar, dupes, roots, onClose, onSelectIds, onJumpTo, onDismiss, onRestore, onToast, onResolve, onCompare, externalKeepers }) {
+function DupesModal({ folderRoles, similar, onFindSimilar, dupes, roots, onClose, onSelectIds, onJumpTo, onDismiss, onRestore, onToast, onResolve, onCompare, externalKeepers }) {
   const [tab, setTab] = useState("exact");
   const [keepers, setKeepers] = useState(externalKeepers || {});
   useEffect(() => { if (externalKeepers) setKeepers((k) => Object.assign({}, k, externalKeepers)); }, [externalKeepers]);
@@ -15832,6 +15902,8 @@ function DupesModal({ similar, onFindSimilar, dupes, roots, onClose, onSelectIds
   const kindOf = (g) => (g.kind === "version" ? "versions" : g.kind);
 
   const keeperOf = (g) => keepers[g.kind + g.key] || (defaultKeeper(g.items, roots) || {}).id;
+  // How many of a group's copies clearing it would touch: not the keeper, an imported copy, or one in a Reference folder.
+  const clearableIn = (g) => { const k = keeperOf(g); return g.items.filter((it) => it.id !== k && !cardFileLock(it, roots, folderRoles)).length; };
   const setKeeper = (g, id) => setKeepers(Object.assign({}, keepers, { [g.kind + g.key]: id }));
 
   // What "trash/delete redundant" would actually touch on the current tab.
@@ -15839,13 +15911,11 @@ function DupesModal({ similar, onFindSimilar, dupes, roots, onClose, onSelectIds
     const out = [];
     for (const g of groups) {
       const keep = keeperOf(g);
-      for (const it of g.items) {
-        const rt = roots.find((x) => x.id === it.rootId);
-        if (it.id !== keep && !(rt && isImportRoot(rt))) out.push(it);
-      }
+      // Only what clearing can touch: not imported copies, nor ones in a Reference folder.
+      for (const it of g.items) if (it.id !== keep && !cardFileLock(it, roots, folderRoles)) out.push(it);
     }
     return out;
-  }, [groups, keepers, roots]);
+  }, [groups, keepers, roots, folderRoles]);
   const redundantCount = redundant.length;
   const redundantBytes = redundant.reduce((a, r) => a + r.size, 0);
 
@@ -15920,7 +15990,7 @@ function DupesModal({ similar, onFindSimilar, dupes, roots, onClose, onSelectIds
           <SmallBtn color="purple" onClick={onFindSimilar}>{similar ? "Look again" : "Find similar cards"}</SmallBtn>
           <span style={{ fontSize: 10.5, color: "var(--text-muted)" }}>
             {similar ? fmtNum(similar.compared) + " cards compared " + fmtDate(similar.at) + (similar.short ? " · " + fmtNum(similar.short) + " had too little text to compare" : "")
-              : "Reads every card's text once. A few seconds for a few thousand cards."}
+              : "Compares the wording the vault keeps for each card. A moment, even for thousands of cards."}
           </span>
         </div>
       ) : null}
@@ -16000,13 +16070,13 @@ function DupesModal({ similar, onFindSimilar, dupes, roots, onClose, onSelectIds
               </div>
             );
           })}
-          {!isDismissedTab && g.items.length > 1 ? (
+          {!isDismissedTab && g.items.length > 1 && clearableIn(g) ? (
             <div style={{ display: "flex", gap: 5, marginTop: 6, justifyContent: "flex-end" }}>
               <SmallBtn color="warm" onClick={() => onResolve([g], "trash", keepers)}>
-                trash the other {g.items.length - 1}
+                trash the other {clearableIn(g)}
               </SmallBtn>
               <SmallBtn color="red" onClick={() => onResolve([g], "delete", keepers)}>
-                delete the other {g.items.length - 1}
+                delete the other {clearableIn(g)}
               </SmallBtn>
             </div>
           ) : null}
@@ -16346,6 +16416,37 @@ function FlagGroups({ flags, onEdit, onRemove }) {
 }
 
 /** Pick a flag and give a reason. */
+/** Clearing Version drift groups: whether the older versions' notes, tags, flags and rating come to the one kept. */
+function VersionCarryModal({ ask }) {
+  const [carry, setCarry] = useState(true);
+  const done = (go) => ask.res({ go, carry });
+  return (
+    <Modal title="Before clearing these versions" icon="🗂" onClose={() => done(false)} width={520} footerClose={false}
+      footer={(
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+          <SmallBtn color="muted" onClick={() => done(false)}>Cancel</SmallBtn>
+          <SmallBtn color={ask.mode === "delete" ? "red" : "warm"} onClick={() => done(true)}>Continue</SmallBtn>
+        </div>
+      )}>
+      <div style={{ fontSize: 12, lineHeight: 1.7, color: "var(--text-secondary)", marginBottom: 10 }}>
+        Notes, tags, flags and ratings are kept with each version's own text, so the older versions hold some the one you keep doesn't:
+      </div>
+      <div style={{ fontSize: 11.5, lineHeight: 1.7, marginBottom: 12, maxHeight: 160, overflow: "auto" }}>
+        {ask.carries.map((c) => (
+          <div key={c.fp}>• <strong>{c.name}</strong>: {c.kinds.join(", ")} from {c.from} older version{c.from === 1 ? "" : "s"}</div>
+        ))}
+      </div>
+      <label className="version-carry" style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 12, cursor: "pointer" }}>
+        <input type="checkbox" checked={carry} onChange={(e) => setCarry(e.target.checked)} style={{ marginTop: 3 }} />
+        <span>{versionCarryText(ask.carries)}. Tags and flags are pooled, notes joined, and the higher rating kept. Unsaved edits stay with their own version.</span>
+      </label>
+      <div style={{ fontSize: 10.5, color: "var(--text-muted)", lineHeight: 1.6, marginTop: 10 }}>
+        If a group holds two different characters, cancel and split it off first: their notes would be merged.
+      </div>
+    </Modal>
+  );
+}
+
 function FlagModal({ count, initialKey, initialNote, editing, onClose, onApply, onOpenOwnFlags }) {
   const [key, setKey] = useState(initialKey || FLAG_PRESETS[0].key);
   const [note, setNote] = useState(initialNote || "");
@@ -17866,6 +17967,8 @@ function App() {
       const e = editsMap.get(c.fp);
       const tags = effectiveTags(c, e);
       const nameOv = (e && e.fields && e.fields.name) || "";
+      // An edited creator or version shows everywhere at once, as an edited name does.
+      const ownField = (k) => !!(e && e.fields && Object.prototype.hasOwnProperty.call(e.fields, k));
       const r = Object.assign({}, c, {
         tags,
         fileTags: c.tags || [],   // the tags in the card file itself, before vault edits
@@ -17874,6 +17977,8 @@ function App() {
         flags: flagsOf(e),
         pending: pendingEditCount(e),
         name: nameOv || c.name,
+        creator: ownField("creator") ? e.fields.creator : c.creator,
+        version: ownField("character_version") ? e.fields.character_version : c.version,
         favorite: !!(e && e.favorite),
         rating: (e && e.rating) || 0,
         notes: (e && e.notes) || "",
@@ -18921,6 +19026,7 @@ function App() {
     const parts = [];
     const write = out ? (b) => out.write(b) : async (b) => { parts.push(b); };
     const isPrivate = makePrivateTest(settings);
+    const keptPrivate = new Set(settings.privateTrashed || []);
     const folders = archiveFolderNames(usable);
     const kept = [], items = [], unread = [];
     let privateLeft = 0;
@@ -18944,10 +19050,14 @@ function App() {
           await listAllFiles(root.handle, "", acc, (nm, rel) => {
             const lower = nm.toLowerCase();
             if (SKIP_DIRS.has(lower) && !(opts.includeBackups && lower === BACKUP_FOLDER_NAME)) return true;
-            if (!opts.includePrivate && isPrivate(root.id, rel)) { privateLeft++; return true; }
+            if (!opts.includePrivate && archivePathPrivate(isPrivate, null, root.id, rel)) { privateLeft++; return true; }
             return false;
           });
-          for (const f of acc) items.push({ folder, rel: f.rel, get: () => f.handle.getFile() });
+          for (const f of acc) {
+            // A card trashed out of a private folder is still private there.
+            if (!opts.includePrivate && archivePathPrivate(isPrivate, keptPrivate, root.id, f.rel)) { privateLeft++; continue; }
+            items.push({ folder, rel: f.rel, get: () => f.handle.getFile() });
+          }
         }
         kept.push(root);
       }
@@ -19261,15 +19371,16 @@ function App() {
   const [similar, setSimilar] = useState(null);   // { groups, compared, at } once looked for
   /** Compare every card's wording: { groups, compared, short, at }. Also what the agent's list_duplicates kind "similar" asks for. */
   const computeSimilar = useCallback(async () => {
-    const items = [];
-    let short = 0;
-    await scanAllBodies((id, body) => {
-      const r = recById.get(id);
-      if (!r || !r.ok || r.inTrash || (dupeExcluder && dupeExcluder(r))) return;
-      const runs = textShingles(similarityText(body));
-      if (!runs) { short++; return; }
-      items.push({ id, fp: r.fp, sig: minHashSignature(runs) });
-    });
+    // The signatures kept on each record; only a card without one has its text read.
+    const got = similarItemsFromRecords(Array.from(recById.values()), (r) => r.inTrash || (dupeExcluder && dupeExcluder(r)));
+    const items = got.items;
+    let short = got.short;
+    for (const id of got.needText) {
+      const body = await dbGet(STORE_BODIES, id);
+      const runs = body ? textShingles(similarityText(body)) : null;
+      if (!runs) { short++; continue; }
+      items.push({ id, fp: recById.get(id).fp, sig: minHashSignature(runs) });
+    }
     const groups = similarGroups(items, SIMILAR_MIN).map((g, i) => ({
       key: "sim" + i + ":" + g.ids[0], kind: "similar", score: g.score,
       items: g.ids.map((id) => recById.get(id)).filter(Boolean),
@@ -19281,7 +19392,7 @@ function App() {
 
   const findSimilar = useCallback(async () => {
     if (scan.running) { showToast("Wait for the current job to finish first", "warm"); return; }
-    setScan({ running: true, done: 0, total: 0, label: "Reading and comparing every card's text…", rootName: "Similar cards" });
+    setScan({ running: true, done: 0, total: 0, label: "Comparing every card's wording…", rootName: "Similar cards" });
     try {
       await new Promise((r) => setTimeout(r, 30));
       const { groups } = await computeSimilar();
@@ -19382,6 +19493,7 @@ function App() {
           "Nothing is destroyed — the files are relocated, and you can drag them back out or empty that folder yourself later."
         )) return;
       }
+      if (opts.onConfirmed) opts.onConfirmed();
       await moveCardsRef.current(ids, dest.root, dest.dir, { noConfirm: true, verb: "trashed" });
     } catch (e) {
       showToast("Couldn't trash: " + e.message, "red");
@@ -19455,18 +19567,42 @@ function App() {
     const leftAlone = notSame ? fmtNum(notSame) + " file" + (notSame === 1 ? "" : "s") + " that looked identical but aren't (or couldn't be checked) were left alone" : "";
     if (!victims.length) { showToast(leftAlone || "Nothing to clean up — every copy is either the keeper or read-only", "warm"); return; }
     const bytes = victims.reduce((a, id) => a + ((recById.get(id) || {}).size || 0), 0);
+    // Version drift: the older versions' notes, tags, flags and rating can come
+    // to the one kept. Asked before anything happens, and done only once the
+    // clearing itself is confirmed.
+    const carries = [];
+    const gone = new Set(victims);
+    for (const g of groups) {
+      if (g.kind !== "version") continue;
+      const keepId = (keepers && keepers[g.kind + g.key]) || (defaultKeeper(g.items, roots) || {}).id;
+      const keeper = g.items.find((it) => it.id === keepId);
+      if (!keeper) continue;
+      const fps = Array.from(new Set(g.items.filter((it) => gone.has(it.id) && it.fp !== keeper.fp).map((it) => it.fp)));
+      const plan = versionCarryPlan(editsMap.get(keeper.fp), fps.map((fp) => editsMap.get(fp)), Date.now());
+      if (plan) carries.push(Object.assign({ fp: keeper.fp, name: keeper.name }, plan));
+    }
+    let carry = false;
+    if (carries.length) {
+      const ans = await new Promise((res) => setCarryAsk({ carries, mode, res }));
+      setCarryAsk(null);
+      if (!ans || !ans.go) return;
+      carry = !!ans.carry;
+    }
+    const applyCarry = () => { if (carry) for (const c of carries) patchEdit(c.fp, c.patch); };
     if (mode === "delete") {
       if (!window.confirm(
         "Permanently delete " + victims.length + " redundant file" + (victims.length === 1 ? "" : "s") +
         " (" + fmtBytes(bytes) + ")?\n\nOne copy of every card is kept. This cannot be undone." +
         (leftAlone ? "\n\n" + leftAlone + "." : "")
       )) return;
+      applyCarry();
       await deleteCards(victims, { noConfirm: true });
     } else {
-      await trashCards(victims, { noConfirm: false });
+      await trashCards(victims, { noConfirm: false, onConfirmed: applyCarry });
     }
     if (leftAlone) showToast(leftAlone, "warm");
-  }, [roots, recById, deleteCards, trashCards, showToast, folderRoles]);
+  }, [roots, recById, deleteCards, trashCards, showToast, folderRoles, editsMap, patchEdit]);
+  const [carryAsk, setCarryAsk] = useState(null);   // { carries, mode, res } while Version drift asks what comes along
 
   /* ---- drag and drop ---- */
   const [dragActive, setDragActive] = useState(false);
@@ -20251,11 +20387,14 @@ function App() {
           label: "Reset to the default rule", icon: "↺", color: "muted",
           onClick: () => setFolderDupeMode(key, null),
         } : { sep: true }),
-        { label: "Rescan this folder", icon: "↻", color: "cyan", onClick: () => runScan(root.id, false) },
+        // Not while a scan runs: a second one would take Stop from the first,
+        // which would then carry on to the end.
+        { label: "Rescan this folder", icon: "↻", color: "cyan", disabled: scan.running,
+          hint: scan.running ? "a scan is running" : "", onClick: () => runScan(root.id, false) },
       ],
     });
   }, [folderRoles, records, settings, setFolderRole, setRootRole, newFolder, patchSettings, showToast, runScan,
-      dupeMode, dupeExcluder, setFolderDupeMode]);
+      dupeMode, dupeExcluder, setFolderDupeMode, scan.running]);
 
   const openCardMenu = useCallback((rec, e) => {
     e.preventDefault();
@@ -20990,7 +21129,7 @@ function App() {
       ) : null}
 
       {modal === "dupes" ? (
-        <DupesModal dupes={dupes} roots={roots} onClose={() => setModal(null)}
+        <DupesModal dupes={dupes} roots={roots} folderRoles={folderRoles} onClose={() => setModal(null)}
           similar={similar} onFindSimilar={findSimilar}
           onSelectIds={(ids) => setSelection(new Set(ids))}
           onResolve={resolveDupeGroups}
@@ -21006,6 +21145,8 @@ function App() {
         <BulkTagModal count={selection.size} tagIndex={tagIndex} onClose={() => setModal(null)}
           onApply={(add, rem) => bulkTag(Array.from(selection), add, rem)} />
       ) : null}
+
+      {carryAsk ? <VersionCarryModal ask={carryAsk} /> : null}
 
       {flagModal ? (
         <FlagModal count={flagModal.ids.length} initialKey={flagModal.key} initialNote={flagModal.note} editing={flagModal.index != null}
