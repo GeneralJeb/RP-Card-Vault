@@ -2,6 +2,34 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-23 — section 1, Card files: reading and writing every format
+
+On `dev` at b1103f5, unchanged. The rotation starts its second round.
+
+**Issues:** #121 (round 5), with nothing ticked. **Own pull requests:**
+- #123 is green and conflict-free. Its daily reminder was sent.
+- #124 has every check green but macOS, which GitHub cancelled twice with no runner ("not acquired by Runner … capacity constraints"). The one allowed re-run was used on 2026-12-22, and the owner was told. Today's reminder mentions it again.
+
+**Queued bug:** the Dupes mislabel. `dev` hasn't changed, so it's unchanged. Still deferred.
+
+**Read:** in `4. PNG CHUNK READER / WRITER`:
+- `readPngChunks`, `limitedBytes`, `inflateRaw` and `extractPngText`;
+- `makeChunk`, `makeTextChunk` and `writeCardIntoPng`.
+
+Also `parseCardBytes` (JSON, .charx and PNG, with the choice between ccv3, chara and character). Tests: `card-files` (360 checks), passing.
+
+**Checked, not bugs:**
+- A chunk length over 2^31 or past the end of the file stops the walk and marks the file cut off.
+- Compressed card chunks are capped at 64 MB unpacked, so a decompression bomb is refused.
+- A .charx's card.json is checked against the cap before it's unpacked.
+- Chunk names go into a map with no prototype.
+
+**Suspected, not reproduced:** a PNG with two `chara` (or two `ccv3`) chunks is read from the last one. A probe with "First" then "Second" reads "Second". Front ends may read the first. From memory, SillyTavern's parser takes the first match. If so, the vault would show a different card than the front end for such a file. That couldn't be checked against SillyTavern here, so nothing was changed. Save to card writes a single chunk of each, so a saved file is unambiguous.
+
+**Findings:** nothing confirmed.
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-12-22 — section 14, Dialogs, Settings and the app's wiring (scans)
 
 On `dev` at b1103f5, unchanged.
