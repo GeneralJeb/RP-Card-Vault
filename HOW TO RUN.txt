@@ -180,7 +180,15 @@ Settings > Export vault data before updating gives you a backup either way.
 RUNNING THE TESTS
 -----------------
 
+The tests aren't in this download. They come with the source code (the
+"Source code" zip on the Releases page, or a git clone) from:
+
+    https://github.com/GeneralJeb/RP-Card-Vault
+
+In that folder:
+
     npm install
     npm test
 
-See docs\development.md for more.
+More on the tests, branches and releases:
+https://github.com/GeneralJeb/RP-Card-Vault/blob/main/docs/development.md

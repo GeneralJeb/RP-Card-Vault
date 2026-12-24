@@ -154,6 +154,12 @@ t.ok(/awk -v v="## \$VERSION"/.test(relYml) && /--notes-file notes\.md/.test(rel
   const readmeLinks = [...read("README.md").matchAll(/\]\(([^)#\s]+)/g)].map((m) => decodeURIComponent(m[1])).filter((l) => !/^[a-z]+:/i.test(l));
   t.ok(readmeLinks.length > 3 && readmeLinks.every((l) => shipped.indexOf(l) >= 0),
     "every file README.md links to is in the release zip (" + readmeLinks.join(", ") + ")", readmeLinks.filter((l) => shipped.indexOf(l) < 0));
+  // HOW TO RUN.txt comes with the zip as well: a file it names (outside a web
+  // address) must be one the zip has.
+  const howTo = read("HOW TO RUN.txt").replace(/https?:\/\/\S+/g, "");
+  const howToFiles = [...howTo.matchAll(/(?:[\w-]+[\\/])*[\w-]+\.md\b/g)].map((m) => m[0].replace(/\\/g, "/"));
+  t.ok(howToFiles.length > 0 && howToFiles.every((f) => shipped.indexOf(f) >= 0),
+    "every file HOW TO RUN.txt names is in the release zip (" + [...new Set(howToFiles)].join(", ") + ")", howToFiles.filter((f) => shipped.indexOf(f) < 0));
   t.ok(/zip -qr "\$DIR\.zip" "\$DIR"/.test(relYml) && /--notes-file notes\.md "\$DIR\.zip"/.test(relYml), "and it's attached to the release");
 
   // Without Node, the launcher serves a copy of the app's files: the same list.
