@@ -2,6 +2,33 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-24 — section 2, Scanning and the index
+
+On `dev` at fa358f8 (#123 and #124 merged on 2026-12-24). The session's container was new, so the `../maintenance` worktree was added again and `npm ci` run.
+
+**Issues:** #121 (round 5), with nothing ticked. **Own pull requests:** none open. #123 and #124 were merged.
+
+**Queued bug:** the Dupes mislabel. #123 and #124 didn't touch Dupes, so it's unchanged. Still deferred.
+
+**Read:**
+- `scanRoot` and `scanImportRoot`, `listCardFiles` and `listCardDir`, `reusableRecord` and `withAnimated`;
+- what a stopped scan or an unreadable folder keeps;
+- `probeStorage` and `probeReads`, with their start-up use.
+
+Tests: `store` (99 checks) and `card-files` (360), both passing.
+
+**Checked, not bugs:**
+- A card whose file can't be opened keeps its record if it was read before, and is otherwise listed as unreadable with the reason.
+- A stopped scan, or a folder that couldn't be read, keeps the records it didn't reach, so nothing is dropped as "gone".
+- An import folder with no files this session keeps its whole index.
+- Before loading, start-up reads the stores it relies on. A failed read loads and writes nothing, so it can't be taken for an empty vault.
+
+**Noted, not a bug:** `listCardFiles` stops at 12 levels of folders. A folder 13 levels down shows in the tree (it's recorded before the depth check), but its cards aren't listed, and nothing says why. Libraries that deep are unlikely. It's a guard, not a mistake, and nothing was changed.
+
+**Findings:** nothing found.
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-12-23 — section 1, Card files: reading and writing every format
 
 On `dev` at b1103f5, unchanged. The rotation starts its second round.
