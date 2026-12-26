@@ -2926,7 +2926,26 @@ function versionSets(recs) {
 function versionGroupKey(group, sameName) {
   const l = group[0].lfp;
   if (group.every((r) => r.lfp === l) && sameName.filter((r) => r.lfp === l).length === group.length) return l;
+  return versionTextKey(group);
+}
+
+/** A version group's key by the texts in it alone. */
+function versionTextKey(group) {
   return "v:" + aiHash(Array.from(new Set(group.map((r) => r.fp))).sort().join("|"));
+}
+
+/**
+ * The "not duplicates" mark a version group carries, or "". The key a group
+ * is marked under depends on the other cards of its name: a card of the same
+ * name coming or going changes it from the name-and-creator key to the texts
+ * key, or back. Either counts, so the mark stays. The name-and-creator key
+ * only when no other group of that name shares it: it can't tell them apart.
+ */
+function versionGroupMark(group, groupsOfName, marked) {
+  const l = group[0].lfp;
+  const keys = [versionTextKey(group)];
+  if (group.every((r) => r.lfp === l) && groupsOfName.filter((g) => g.every((r) => r.lfp === l)).length === 1) keys.push(l);
+  return keys.find((k) => marked.has(k)) || "";
 }
 
 /* ── folders that shouldn't take part in duplicate detection ─────────
@@ -3126,11 +3145,13 @@ function detectDupes(records, ignore, isExcluded) {
   }
   for (const same of byName.values()) {
     if (same.length < 2 || new Set(same.map((r) => r.fp)).size < 2) continue;
-    for (const g of versionSets(same)) {
-      if (g.length < 2 || new Set(g.map((r) => r.fp)).size < 2) continue;
+    const sets = versionSets(same).filter((g) => g.length >= 2 && new Set(g.map((r) => r.fp)).size >= 2);
+    for (const g of sets) {
       const key = versionGroupKey(g, same);
-      const grp = { key, kind: "version", items: g };
-      if (ig.versions.has(key)) dismissed.push(grp); else versions.push(grp);
+      // Marked under another of its keys: kept under that one, so Restore takes the mark off.
+      const mark = ig.versions.has(key) ? key : versionGroupMark(g, sets, ig.versions);
+      const grp = { key: mark || key, kind: "version", items: g };
+      if (mark) dismissed.push(grp); else versions.push(grp);
     }
   }
 
