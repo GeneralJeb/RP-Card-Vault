@@ -1132,6 +1132,19 @@ async function main() {
     t.eq(split.map(names).sort(), [[a.rel, aEdit.rel].sort().join(" + "), [b.rel, bEdit.rel].sort().join(" + ")].sort(), "four Lunas, two characters: two groups, not one");
     t.ok(split[0].key !== split[1].key && split.every((g) => /^v:/.test(g.key)), "each with a key of its own");
 
+    // A "not duplicates" mark stays when a card of the same name comes or goes.
+    const pair = groups([a, aEdit]).versions[0];
+    t.eq(pair.key, a.lfp, "(two Lunas alone are marked under the name-and-creator key)");
+    const withStranger = groups([a, aEdit, b], { versions: [pair.key] });
+    t.ok(withStranger.versions.length === 0 && withStranger.dismissed.length === 1 && withStranger.dismissed[0].key === pair.key,
+      "a pair marked not duplicates stays marked when an unrelated Luna arrives, under the key it was marked with",
+      withStranger.versions.map(names));
+    const marked3 = groups([a, aEdit, b]).versions[0];
+    t.ok(/^v:/.test(marked3.key), "(beside an unrelated Luna the pair is keyed by its texts)");
+    t.eq(groups([a, aEdit], { versions: [marked3.key] }).versions.length, 0, "and a pair marked that way stays marked once the other Luna is gone");
+    const twoGroups = groups([a, aEdit, b, bEdit], { versions: [pair.key] });
+    t.eq(twoGroups.versions.length, 2, "but a name-and-creator mark doesn't hide two groups it can't tell apart");
+
     const filed = [a];
     const inbox = (r) => V.planIngest([Object.assign({}, r, { id: "i:" + r.rel, rootId: "i" })], filed, {}, {}, null)[0];
     t.eq(inbox(b).status, "new", "filing from the inbox: a namesake is a new card");
