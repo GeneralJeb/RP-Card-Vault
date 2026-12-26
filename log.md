@@ -2,6 +2,27 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-25 — section 3, Duplicates, versions and filing from the inbox
+
+On `dev` at fa358f8, unchanged.
+
+**Issues:** #121 (round 5), with nothing ticked. **Own pull requests:** none open at the start. (#125 is the owner's own "Dev" pull request, closed.)
+
+**Queued bug:** the Dupes mislabel. `dev` hasn't changed, so it's unchanged. Still deferred.
+
+**Read:**
+- `detectDupes`, `versionSets`, `sameCardVersions`, `versionGroupKey`, `creatorKnown`, `looseFingerprint` and `makeDupeExcluder`;
+- `diffText`, `diffSides` and `similarity`;
+- the Dupes dialog's "not duplicates" verdict (`setDupeVerdict`).
+
+**Probes:**
+- `diffText` with 3,000 random pairs (with emoji, accents, blank lines and runs of spaces) and a 3,000-word paragraph-mode text: every diff rebuilds both texts exactly, and `similarity` stays within 0 to 1.
+
+**Findings:**
+- **Confirmed: a version group marked "Not duplicates" came back when a card of the same name came or went.** `versionGroupKey` keys a group by name and creator when it's every card of that name, and by its texts otherwise. So an unrelated "Alice" arriving changed the key of a marked pair of Alices, and the pair was back on Version drift. Removing a namesake did the same the other way round. Reproduced with `detectDupes` on scanned cards. Two new card-files checks fail on `dev`. Fixed in [#126](https://github.com/GeneralJeb/RP-Card-Vault/pull/126): either key counts, the name-and-creator key only when no other group of the name shares it.
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-12-24 — section 2, Scanning and the index
 
 On `dev` at fa358f8 (#123 and #124 merged on 2026-12-24). The session's container was new, so the `../maintenance` worktree was added again and `npm ci` run.
