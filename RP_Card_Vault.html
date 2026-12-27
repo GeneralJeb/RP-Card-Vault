@@ -4947,8 +4947,19 @@ async function cardReplacementBytes(currentBytes, currentName, inBytes, inName) 
   try { parsedIn = await parseCardBytes(inBytes, inName); } catch (e) { parsedIn = { ok: false, err: e.message }; }
   if (!parsedIn || !parsedIn.ok) throw new Error(inName + " can't be read as a card" + (parsedIn && parsedIn.err ? " (" + parsedIn.err + ")" : "") + ", so nothing was changed.");
   const to = cardFormatOf(currentName), from = cardFormatOf(inName);
-  if (from === to && (to !== "png" || isPng(inBytes))) return { bytes: inBytes, parsed: parsedIn, how: "as-is", left: 0 };
-  const v3 = buildV3Payload(parsedIn.data, null, rawCharacterBook(parsedIn.raw), parsedIn.raw);
+  // Fields a V2-only front end leaves out are kept from this card (keptOnReplace).
+  const keep = keptOnReplace(await rawCardFromBytes(currentBytes, currentName), parsedIn.raw);
+  const kept = keep.map((k) => k.label);
+  const withKept = (v3) => { for (const k of keep) v3.data[k.key] = k.value; return v3; };
+  if (from === to && (to !== "png" || isPng(inBytes))) {
+    if (!keep.length) return { bytes: inBytes, parsed: parsedIn, how: "as-is", left: 0, kept };
+    // Something to keep: the file's own picture and files stay, and only its card text is rewritten.
+    const out = await writeCardFile(inBytes, inName, withKept(buildV3Payload(parsedIn.data, null, rawCharacterBook(parsedIn.raw), parsedIn.raw)), to);
+    const parsed = await parseCardBytes(out.bytes, currentName);
+    if (!parsed || !parsed.ok) throw new Error("The card from " + inName + " couldn't be written as a " + CARD_FORMATS[to].label + " file, so nothing was changed.");
+    return { bytes: out.bytes, parsed, how: "as-is-kept", left: out.left || 0, kept };
+  }
+  const v3 = withKept(buildV3Payload(parsedIn.data, null, rawCharacterBook(parsedIn.raw), parsedIn.raw));
   let out;
   if (from === "json") {
     if (to === "png" && !isPng(currentBytes)) throw new Error("This card's file isn't a PNG the vault can write into, so a JSON card can't be put in it. Nothing was changed.");
@@ -4972,7 +4983,31 @@ async function cardReplacementBytes(currentBytes, currentName, inBytes, inName) 
   }
   const parsed = await parseCardBytes(out.bytes, currentName);
   if (!parsed || !parsed.ok) throw new Error("The card from " + inName + " couldn't be written as a " + CARD_FORMATS[to].label + " file, so nothing was changed.");
-  return { bytes: out.bytes, parsed, how: out.how, left: out.left || 0 };
+  return { bytes: out.bytes, parsed, how: out.how, left: out.left || 0, kept };
+}
+
+/*
+ * The card fields that Replace with another file keeps from the card when
+ * the incoming file has no key for them at all: what a front end that only
+ * knows the older V2 fields leaves out. A key that's there, even empty, is
+ * the incoming file's choice and wins.
+ */
+const KEPT_ON_REPLACE = [
+  { key: "nickname", label: "Nickname" },
+  { key: "source", label: "Source" },
+  { key: "group_only_greetings", label: "Group-only greetings" },
+  { key: "creation_date", label: "Creation date" },
+  { key: "creator_notes_multilingual", label: "Creator notes in other languages" },
+];
+
+/** [{ key, label, value }]: what this card (`currentRaw`) has that the incoming card (`incomingRaw`) has no key for. */
+function keptOnReplace(currentRaw, incomingRaw) {
+  const fields = (raw) => (raw && typeof raw === "object" ? (raw.data && typeof raw.data === "object" ? raw.data : raw) : null);
+  const cur = fields(currentRaw), inc = fields(incomingRaw);
+  if (!cur || !inc) return [];
+  const has = (v) => (Array.isArray(v) ? v.length > 0 : v && typeof v === "object" ? Object.keys(v).length > 0 : !!v);
+  return KEPT_ON_REPLACE.filter((f) => !Object.prototype.hasOwnProperty.call(inc, f.key) && has(cur[f.key]))
+    .map((f) => ({ key: f.key, label: f.label, value: cur[f.key] }));
 }
 
 /* ── automatic backups of vault data ──────────────────────────────────────
@@ -13702,10 +13737,17 @@ function CardHistory({ rec, body, history, locked }) {
             <div style={{ fontSize: 11.5, lineHeight: 1.6, color: "var(--text-secondary)", marginBottom: 8 }}>
               <strong>{prep.fileName}</strong>{" "}
               {prep.how === "as-is" ? "goes in as it is, picture and all."
+                : prep.how === "as-is-kept" ? "goes in with its picture, and its card text is written in again to keep what it leaves out."
                 : prep.how === "text" ? "is a JSON card: its text goes into this card's file, which keeps its picture."
                 : "is written as this card's " + CARD_FORMATS[cardFormatOf(rec.file)].label + " file" +
                   (prep.left ? ", leaving out " + prep.left + " file" + (prep.left === 1 ? "" : "s") + " a " + CARD_FORMATS[cardFormatOf(rec.file)].label + " can't hold" : ", with its picture where the format holds one") + "."}
             </div>
+            {prep.kept && prep.kept.length ? (
+              <div className="replace-kept" style={Object.assign({}, note, { marginBottom: 8 })}>
+                Kept from this card: {prep.kept.join(", ")}. {prep.fileName} has no such field{prep.kept.length === 1 ? "" : "s"} at all, as a front end that only knows the older V2 fields writes it.
+                An empty one in the file would clear it; to remove one, clear it here in the vault.
+              </div>
+            ) : null}
             {(() => {
               const changes = cardChanges(body, prep.parsed.data);
               return changes.length ? diffs(changes, ["Now", "From " + prep.fileName])

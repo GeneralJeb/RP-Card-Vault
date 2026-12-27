@@ -14,3 +14,13 @@
 - **The Linux and Mac test machines run Node 24,** and Windows stays on 20,
   the oldest supported. The README's "tested on Node 20 and 24" is now
   checked.
+- **Replace with another file keeps the card fields the incoming file
+  doesn't have.** A card that went through a front end knowing only the
+  older V2 fields used to come back without its nickname, source links,
+  group-only greetings, creation date and creator notes in other languages.
+  Now the card keeps its own value for any of those the incoming file has no
+  key for at all, and Replace's preview says so ("Kept from this card:
+  Nickname, Source"). A key that's there but empty still clears the field.
+  When something is kept, the incoming file keeps its picture and only its
+  card text is written again. It goes through the same backup and
+  read-back check as before.
