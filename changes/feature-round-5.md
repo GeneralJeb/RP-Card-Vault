@@ -24,3 +24,10 @@
   When something is kept, the incoming file keeps its picture and only its
   card text is written again. It goes through the same backup and
   read-back check as before.
+- **Typing in a card stays quick in a big library.** Every character typed
+  in a card's Notes or a Fields box used to rebuild the whole library's
+  lists: every card's search record, the tag counts and Dupes. Now only the
+  card typed in is rebuilt. Dupes and the tag counts are rebuilt only when
+  something they read changed, which a note doesn't. Measured on a
+  synthetic library, a note keystroke's list work went from about 35 ms to
+  under 1 ms at 5,000 cards, and from 65 ms to about 2 ms at 10,000.

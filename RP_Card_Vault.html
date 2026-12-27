@@ -2247,6 +2247,95 @@ function searchBlobFor(rec) {
   ].join(" \u00b7 ").toLowerCase();
 }
 
+/**
+ * A card's record as the grid, the filters and the counts read it: the card
+ * with its edits (tags, name, creator, version, flags, notes…) applied, and
+ * where it stands. `env` is { inTrash, isPrivate, keptPrivate, sendDest,
+ * sendDestIndex }. reuseRecords decides when to call it again.
+ */
+function buildRecord(c, e, env) {
+  const tags = effectiveTags(c, e);
+  const nameOv = (e && e.fields && e.fields.name) || "";
+  // An edited creator or version shows everywhere at once, as an edited name does.
+  const ownField = (k) => !!(e && e.fields && Object.prototype.hasOwnProperty.call(e.fields, k));
+  const r = Object.assign({}, c, {
+    tags,
+    fileTags: c.tags || [],   // the tags in the card file itself, before vault edits
+    addedTags: addedTagsOf(c, e),
+    vaultTags: vaultTagsOf(e),
+    flags: flagsOf(e),
+    pending: pendingEditCount(e),
+    name: nameOv || c.name,
+    creator: ownField("creator") ? e.fields.creator : c.creator,
+    version: ownField("character_version") ? e.fields.character_version : c.version,
+    favorite: !!(e && e.favorite),
+    rating: (e && e.rating) || 0,
+    notes: (e && e.notes) || "",
+    edited: isEdited(e),
+    aiPending: proposalCount(e && e.aiProposal) > 0,
+    inTrash: env.inTrash(c.rootId, c.dir),
+    // A card trashed out of a private folder stays private until it leaves the trash.
+    aiPrivate: env.isPrivate(c.rootId, c.dir) || (env.keptPrivate.has(c.id) && env.inTrash(c.rootId, c.dir)),
+    sentState: env.sendDest ? destinationStatus(c, e, env.sendDest, env.sendDestIndex).state : "",
+  });
+  r.search = searchBlobFor(r);
+  return r;
+}
+
+/*
+ * Typing in a card changes one card's edits, and rebuilding every card's
+ * record (and Dupes and the tag counts after them) on each keystroke is slow
+ * in a big library. So a record is reused while three things hold:
+ *   - its card is the same object (a rescan or a move makes a new one);
+ *   - its edits are the same object (every change to them makes a new one);
+ *   - `ctx` is the same object. The App makes a new one whenever anything
+ *     else a record reads changes: the trash folder, private folders and
+ *     cards trashed out of them, the Send destination and its folder's
+ *     index, and the custom flags' names (search reads them).
+ * A record that reads anything else must add it to ctx, or it goes stale.
+ * docs/development.md says the same.
+ *
+ * Returns { records, cache }; pass the cache back next time.
+ */
+function reuseRecords(cards, editOf, ctx, cache, build) {
+  const next = new Map();
+  const records = (cards || []).map((c) => {
+    const e = editOf(c);
+    const was = cache && cache.get(c.id);
+    const r = was && was.c === c && was.e === e && was.ctx === ctx ? was.r : build(c, e);
+    next.set(c.id, { c, e, ctx, r });
+    return r;
+  });
+  return { records, cache: next };
+}
+
+/* The record fields Dupes reads (detectDupes and the dialog), and those the tag and flag counts read. */
+const DUPE_FIELDS = ["id", "rootId", "dir", "rel", "file", "sig", "ok", "fp", "lfp", "hasName", "name", "creator", "version", "simSig", "size", "mtime", "spec"];
+const TAG_COUNT_FIELDS = ["id", "tags", "addedTags", "vaultTags", "flags", "inTrash"];
+
+/**
+ * `prev` when `next` holds the same records with the same `fields`, else
+ * `next`: so a list derived from only those fields isn't rebuilt when
+ * something else about a card changed (a note typed, a rating).
+ */
+function keepIfSameOn(prev, next, fields) {
+  if (!prev || prev.length !== next.length) return next;
+  for (let i = 0; i < next.length; i++) {
+    const a = prev[i], b = next[i];
+    if (a === b) continue;
+    for (const f of fields) if (!sameShallow(a[f], b[f])) return next;
+  }
+  return prev;
+}
+
+/** Equal values, or arrays with equal items (a record's tag list is a new array each time it's built). */
+function sameShallow(x, y) {
+  if (x === y) return true;
+  if (!Array.isArray(x) || !Array.isArray(y) || x.length !== y.length) return false;
+  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false;
+  return true;
+}
+
 /* ── import-mode roots ──────────────────────────────────────────────
    Brave removes the File System Access API outright, and Firefox/Safari
    never shipped it. <input type="file" webkitdirectory> still hands us a
@@ -18058,40 +18147,22 @@ function App() {
   const sendDestIndex = useMemo(() => destFolderIndex(sendDest), [destFolderIndex, sendDest]);
 
   /* ---- merged records ---- */
+  // A record is rebuilt only when its card, its edits or what's in this
+  // context changed (reuseRecords): typing in one card rebuilds one record.
+  const recordCtx = useMemo(() => ({}),
+    [settings.trashKey, settings.privateFolders, settings.privateTrashed, settings.customFlags, sendDest, sendDestIndex]);
+  const recordCache = useRef(null);
   const records = useMemo(() => {
-    const inTrash = makeTrashTest(settings);
-    const isPrivate = makePrivateTest(settings);
-    const keptPrivate = new Set(settings.privateTrashed || []);
-    return cards.map((c) => {
-      const e = editsMap.get(c.fp);
-      const tags = effectiveTags(c, e);
-      const nameOv = (e && e.fields && e.fields.name) || "";
-      // An edited creator or version shows everywhere at once, as an edited name does.
-      const ownField = (k) => !!(e && e.fields && Object.prototype.hasOwnProperty.call(e.fields, k));
-      const r = Object.assign({}, c, {
-        tags,
-        fileTags: c.tags || [],   // the tags in the card file itself, before vault edits
-        addedTags: addedTagsOf(c, e),
-        vaultTags: vaultTagsOf(e),
-        flags: flagsOf(e),
-        pending: pendingEditCount(e),
-        name: nameOv || c.name,
-        creator: ownField("creator") ? e.fields.creator : c.creator,
-        version: ownField("character_version") ? e.fields.character_version : c.version,
-        favorite: !!(e && e.favorite),
-        rating: (e && e.rating) || 0,
-        notes: (e && e.notes) || "",
-        edited: isEdited(e),
-        aiPending: proposalCount(e && e.aiProposal) > 0,
-        inTrash: inTrash(c.rootId, c.dir),
-        // A card trashed out of a private folder stays private until it leaves the trash.
-        aiPrivate: isPrivate(c.rootId, c.dir) || (keptPrivate.has(c.id) && inTrash(c.rootId, c.dir)),
-        sentState: sendDest ? destinationStatus(c, e, sendDest, sendDestIndex).state : "",
-      });
-      r.search = searchBlobFor(r);
-      return r;
-    });
-  }, [cards, editsMap, settings.trashKey, settings.privateFolders, settings.privateTrashed, sendDest, sendDestIndex]);
+    const env = { inTrash: makeTrashTest(settings), isPrivate: makePrivateTest(settings), keptPrivate: new Set(settings.privateTrashed || []), sendDest, sendDestIndex };
+    const out = reuseRecords(cards, (c) => editsMap.get(c.fp), recordCtx, recordCache.current, (c, e) => buildRecord(c, e, env));
+    recordCache.current = out.cache;
+    return out.records;
+  }, [cards, editsMap, recordCtx]);
+  // Dupes and the tag and flag counts read only some fields: a note typed or
+  // a rating given leaves them as they were.
+  const dupeRecordsRef = useRef(null), tagRecordsRef = useRef(null);
+  const dupeRecords = useMemo(() => (dupeRecordsRef.current = keepIfSameOn(dupeRecordsRef.current, records, DUPE_FIELDS)), [records]);
+  const tagRecords = useMemo(() => (tagRecordsRef.current = keepIfSameOn(tagRecordsRef.current, records, TAG_COUNT_FIELDS)), [records]);
 
   const recById = useMemo(() => {
     const m = new Map();
@@ -18100,7 +18171,7 @@ function App() {
   }, [records]);
 
   // Tag and flag counts count the cards the grid can show: trashed ones only while they're on show.
-  const counted = useMemo(() => countedCards(records, filters, settings), [records, filters.flags, filters.dirs, settings]);
+  const counted = useMemo(() => countedCards(tagRecords, filters, settings), [tagRecords, filters.flags, filters.dirs, settings]);
   const tagIndex = useMemo(
     () => buildTagIndex(counted, tagMeta, settings.normalizeTags),
     [counted, tagMeta, settings.normalizeTags]
@@ -18130,8 +18201,8 @@ function App() {
   }, []);
 
   const dupes = useMemo(
-    () => detectDupes(records, dupeIgnore, dupeExcluder),
-    [records, dupeIgnore, dupeExcluder]
+    () => detectDupes(dupeRecords, dupeIgnore, dupeExcluder),
+    [dupeRecords, dupeIgnore, dupeExcluder]
   );
 
   const [dupeKeepers, setDupeKeepers] = useState({});
