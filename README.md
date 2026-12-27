@@ -20,7 +20,7 @@ A local library for roleplay character cards (the PNG and JSON cards used by Sil
 
 - **Windows, macOS or Linux**, with **Chrome or Edge** (or another Chromium browser, such as Vivaldi or Chromium itself). The vault reads and files your cards through the browser's File System Access API. Brave has it switched off by default; the vault explains how to turn it on.
 - **Firefox and Safari aren't supported right now.** Neither has that API, so the vault can't save edits to your card files or move them there. Support may come later, in a more limited form.
-- **[Node.js](https://nodejs.org) 20 or newer.** If you run SillyTavern you probably have it. Without Node, the launcher falls back to Python and the vault runs without the AI features.
+- **[Node.js](https://nodejs.org) 20 or newer.** If you run SillyTavern you probably have it. Without Node, the launcher says where to get it (or put a portable Node in a `node` folder next to the vault, see [running from a USB drive](docs/portable.md)).
 
 ## Start it
 

@@ -81,51 +81,19 @@ if [ -n "$NODE" ]; then
   exit 0
 fi
 
-# Fall back to Python if Node is missing. This serves the page and nothing
-# else: python -m http.server knows nothing about /__vault/, so the AI relay
-# and the front-end bridge are both dead in this mode. Everything that runs
-# in the browser - scanning, tagging, editing - still works.
-#
-# python -m http.server would serve EVERY file in its folder (the agent's
-# workspace, vault.local, .git), so it serves a copy of just the app's own
-# files, kept in a temporary folder that is removed when the server stops.
-PY=
-if command -v python3 >/dev/null 2>&1; then PY=python3
-elif command -v python >/dev/null 2>&1 && python -c 'import sys; sys.exit(0 if sys.version_info[0] >= 3 else 1)' 2>/dev/null; then PY=python
-fi
-
-if [ -z "$PY" ]; then
-  echo
-  echo "  Neither Node.js nor Python 3 was found on this computer."
-  echo
-  echo "  Node.js is the easier fix - https://nodejs.org  (the LTS version)."
-  echo "  If you run SillyTavern, you already have it; this window just"
-  echo "  cannot see it, which usually means Node is not on your PATH."
-  echo
-  exit 1
-fi
-
-STAGE=$(mktemp -d "${TMPDIR:-/tmp}/rp-card-vault-web.XXXXXX") || exit 1
-trap 'rm -rf "$STAGE"' EXIT
-trap 'exit 130' INT TERM HUP
-cp "$DIR/RP_Card_Vault.html" "$DIR/manifest.webmanifest" "$DIR/sw.js" "$DIR/icon-192.png" "$DIR/icon-512.png" "$DIR/RP_Card_Vault.ico" "$STAGE/" 2>/dev/null
-cp -R "$DIR/lib" "$STAGE/lib" 2>/dev/null
-URL="http://127.0.0.1:$VAULT_PORT/RP_Card_Vault.html"
-echo "  Node not found - using Python instead."
-echo "  WARNING: no /__vault/ relay, so the AI features and the front-end"
-echo "           upload bridge will not work. Install Node.js to get them."
-echo "  Open: $URL"
-case " $* " in
-  *" --no-open "*) ;;
-  *)
-    # Once the server has had a moment to start.
-    ( sleep 1
-      if command -v open >/dev/null 2>&1; then open "$URL"
-      elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$URL"
-      fi ) >/dev/null 2>&1 &
-    ;;
-esac
-"$PY" -m http.server "$VAULT_PORT" --bind 127.0.0.1 --directory "$STAGE"
+# No Node: say how to get it. There is no fallback to another web server on
+# purpose: only serve.js adds the protections SECURITY.md describes (the
+# page's security policy, its headers, the address check), and a plain server
+# would quietly serve the vault without them.
 echo
-echo "  Server stopped."
+echo "  Node.js was not found on this computer."
 echo
+echo "  Get it from https://nodejs.org  (the LTS version), or put a portable"
+echo "  Node in a folder named node next to this file (node/bin/node)."
+echo "  If you run SillyTavern, you already have it; this window just"
+echo "  cannot see it, which usually means Node is not on your PATH."
+echo
+echo "  RP_Card_Vault.html still opens straight from its file, with fewer"
+echo "  features: folders are read-only there, and nothing is kept between visits."
+echo
+exit 1
