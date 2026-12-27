@@ -10605,9 +10605,31 @@ function aiSentHeader(e) {
   return parts.join(" · ");
 }
 
-/** The line saying older requests are no longer kept, or "" while all are. */
-function aiSentShowing(shown, total) {
-  return total > shown ? "Showing the latest " + fmtNum(shown) + " of " + fmtNum(total) + " requests this session; older ones aren't kept." : "";
+/** An entry with its text dropped: its header stays (time, what for, model, host, size, tool names). */
+function aiSentHeaderOnly(e) {
+  return Object.assign({}, e, { messages: [], tools: (e.tools || []).map((t) => ({ name: t.name, description: "" })), textDropped: true });
+}
+
+/**
+ * Put a request at the top of What was sent (newest first). The latest
+ * `keepFull` keep their text; older ones keep only their header, so every
+ * request of the session can still be found; past `max` the oldest go.
+ */
+function aiSentAdd(log, entry, keepFull, max) {
+  log.unshift(entry);
+  if (log.length > keepFull && !log[keepFull].textDropped) log[keepFull] = aiSentHeaderOnly(log[keepFull]);
+  if (log.length > max) log.length = max;
+  return log;
+}
+
+/**
+ * The line above the list, or "" while every request is kept in full:
+ * `full` kept word for word, `kept` listed in all, `total` this session.
+ */
+function aiSentShowing(full, kept, total) {
+  if (total > kept) return "Showing the latest " + fmtNum(kept) + " of " + fmtNum(total) + " requests this session; older ones aren't kept.";
+  if (kept > full) return "The latest " + fmtNum(full) + " are kept word for word; the " + fmtNum(kept - full) + " before them show their header only (text not kept).";
+  return "";
 }
 
 /*__PURE_JS_END__*/
@@ -10638,7 +10660,9 @@ if (typeof window !== "undefined") {
  * holds card text, so it goes when the page closes.
  */
 const AI_SENT_LOG = [];
-const AI_SENT_MAX = 50;
+const AI_SENT_MAX = 50;          // kept word for word
+const AI_SENT_HEADERS_MAX = 20000;   // listed by their header (about 2 MB after a run over 10,000 cards)
+const AI_SENT_PAGE = 100;        // entries drawn at a time
 const aiSentListeners = new Set();
 let AI_SENT_TOTAL = 0;                          // every request this session, including those no longer kept
 let AI_SENT_RELAY = { host: "", model: "" };    // the local server's endpoint and its model, set by the App
@@ -10647,8 +10671,7 @@ function recordAiSent(bodyText, what) {
   const e = aiSentEntry(bodyText, { for: what, host: AI_SENT_RELAY.host, defaultModel: AI_SENT_RELAY.model });
   if (!e) return;
   AI_SENT_TOTAL++;
-  AI_SENT_LOG.unshift(e);
-  AI_SENT_LOG.length = Math.min(AI_SENT_LOG.length, AI_SENT_MAX);
+  aiSentAdd(AI_SENT_LOG, e, AI_SENT_MAX, AI_SENT_HEADERS_MAX);
   notifyAll(aiSentListeners);
 }
 
@@ -16594,6 +16617,7 @@ function AiNumBox({ label, value, spec, step, onChange, hint, suffix }) {
 function AiSentLog() {
   const [, setTick] = useState(0);
   const [open, setOpen] = useState(false);
+  const [shown, setShown] = useState(AI_SENT_PAGE);   // drawn a page at a time: a long run lists thousands
   useEffect(() => {
     const fn = () => setTick((n) => n + 1);
     aiSentListeners.add(fn);
@@ -16607,8 +16631,15 @@ function AiSentLog() {
       {open ? (
         <div style={{ marginTop: 8, maxHeight: 360, overflow: "auto", border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-sm)", padding: 8 }}>
           {AI_SENT_LOG.length ? null : <div style={{ fontSize: 11, color: "var(--text-muted)" }}>Nothing yet. Each request to the AI shows up here, word for word.</div>}
-          {aiSentShowing(AI_SENT_LOG.length, AI_SENT_TOTAL) ? <div className="ai-sent-showing" style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>{aiSentShowing(AI_SENT_LOG.length, AI_SENT_TOTAL)}</div> : null}
-          {AI_SENT_LOG.map((e, i) => (
+          {(() => {
+            const line = aiSentShowing(Math.min(AI_SENT_LOG.length, AI_SENT_MAX), AI_SENT_LOG.length, AI_SENT_TOTAL);
+            return line ? <div className="ai-sent-showing" style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>{line}</div> : null;
+          })()}
+          {AI_SENT_LOG.slice(0, shown).map((e, i) => e.textDropped ? (
+            <div key={e.at + ":" + i} className="ai-sent-entry ai-sent-header-only" style={{ marginBottom: 6, fontSize: 11, color: "var(--text-muted)", paddingLeft: 12 }}>
+              {new Date(e.at).toLocaleTimeString()} · {aiSentHeader(e)} · (text not kept)
+            </div>
+          ) : (
             <details key={e.at + ":" + i} className="ai-sent-entry" style={{ marginBottom: 6 }}>
               <summary style={{ cursor: "pointer", fontSize: 11, color: "var(--text-secondary)" }}>
                 {new Date(e.at).toLocaleTimeString()} · {aiSentHeader(e)}
@@ -16631,6 +16662,11 @@ function AiSentLog() {
               ))}
             </details>
           ))}
+          {AI_SENT_LOG.length > shown ? (
+            <SmallBtn color="muted" onClick={() => setShown(shown + AI_SENT_PAGE)}>
+              {"Show " + fmtNum(Math.min(AI_SENT_PAGE, AI_SENT_LOG.length - shown)) + " more of " + fmtNum(AI_SENT_LOG.length - shown)}
+            </SmallBtn>
+          ) : null}
         </div>
       ) : null}
       <div style={{ fontSize: 10, color: "var(--text-muted)", marginTop: 4 }}>Kept only while this page is open.</div>

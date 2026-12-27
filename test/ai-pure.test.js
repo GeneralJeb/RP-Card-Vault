@@ -22,7 +22,7 @@ const { mod: V } = loadPureRegion([
   "aiNoteId", "makeAiNote", "pickAiNote", "aiHash",
   "emptyProposal", "proposalOf", "proposalCount", "mergeProposal", "proposalWithout",
   "proposalAcceptPatch", "proposalFieldIsStale", "AI_PROPOSAL_KINDS", "AI_TIGHTEN_FIELDS",
-  "aiBulkSummary", "aiSentEntry", "aiSentHeader", "aiSentShowing", "aiRunDuration", "aiBulkPlan", "aiBulkPlanText", "aiNoteTokens", "effectiveField", "effectiveTags", "vaultTagsOf", "flagsOf", "flagDef", "addFlagEntries", "flagGroups", "isLoopbackAddress", "aiAddressWarning", "aiRoomChars", "aiFitWarning", "normalizeAiBase", "originOfUrl",
+  "aiBulkSummary", "aiSentEntry", "aiSentHeader", "aiSentShowing", "aiSentAdd", "aiSentHeaderOnly", "aiRunDuration", "aiBulkPlan", "aiBulkPlanText", "aiNoteTokens", "effectiveField", "effectiveTags", "vaultTagsOf", "flagsOf", "flagDef", "addFlagEntries", "flagGroups", "isLoopbackAddress", "aiAddressWarning", "aiRoomChars", "aiFitWarning", "normalizeAiBase", "originOfUrl",
   "AI_PROMPT_RULES_DEFAULT", "aiAllActions", "aiTagExclusions", "aiTagVocabulary", "aiKnownTagsText", "buildTagIndex", "filterTagList",
   "resolveTags", "suggestTagMerges", "aiCleanTag", "aiSentSummary", "aiActionDef",
   "AI_CRITIQUE_FACTS", "agentModelOf", "withAgentModel", "mdInline", "mdPlain", "flagGroupTitle",
@@ -735,8 +735,19 @@ console.log("\nWhat was sent says which model and host got each request, and wha
   t.ok(/· kimi · api\.example\.com · ~\d+t · 2 tools sent$/.test(V.aiSentHeader(a)), "and the header counts them", V.aiSentHeader(a));
   t.ok(/the server's default model/.test(V.aiSentHeader(V.aiSentEntry(card, {}, 3))), "with no relay known, it still says the server's default applied");
   t.eq(V.aiSentEntry("not json", {}, 4), null, "a body that isn't JSON isn't logged");
-  t.eq(V.aiSentShowing(50, 50), "", "while every request is kept, nothing is said");
-  t.eq(V.aiSentShowing(50, 73), "Showing the latest 50 of 73 requests this session; older ones aren't kept.", "once older ones have gone, it says how many there were");
+  t.eq(V.aiSentShowing(50, 50, 50), "", "while every request is kept in full, nothing is said");
+  t.eq(V.aiSentShowing(50, 73, 73), "The latest 50 are kept word for word; the 23 before them show their header only (text not kept).",
+    "past the latest 50, it says the older ones are listed by their header");
+  t.eq(V.aiSentShowing(50, 20000, 20500), "Showing the latest 20,000 of 20,500 requests this session; older ones aren't kept.", "and past the cap, how many there were");
+
+  // Every request of the session keeps a line: the latest in full, older ones by their header.
+  const log = [];
+  for (let i = 1; i <= 8; i++) V.aiSentAdd(log, Object.assign({}, a, { at: i, for: "card " + i }), 3, 6);
+  t.eq(log.map((x) => x.at), [8, 7, 6, 5, 4, 3], "newest first, and past the cap the oldest go");
+  t.ok(log.slice(0, 3).every((x) => !x.textDropped && x.messages.length) && log.slice(3).every((x) => x.textDropped && !x.messages.length),
+    "the latest 3 keep their text; the ones before them keep only their header");
+  t.eq(V.aiSentHeader(log[4]), V.aiSentHeader(Object.assign({}, a, { for: "card 4" })), "a header-only entry has the same header: time, what for, model, host, size");
+  t.ok(log[4].tools.length === 2 && log[4].tools.every((x) => x.name && !x.description), "with its tools' names, not their descriptions");
 }
 
 console.log("\na bulk run says what it will send, and roughly what it costs, before it starts");
