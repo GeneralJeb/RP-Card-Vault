@@ -162,22 +162,12 @@ t.ok(/awk -v v="## \$VERSION"/.test(relYml) && /--notes-file notes\.md/.test(rel
     "every file HOW TO RUN.txt names is in the release zip (" + [...new Set(howToFiles)].join(", ") + ")", howToFiles.filter((f) => shipped.indexOf(f) < 0));
   t.ok(/zip -qr "\$DIR\.zip" "\$DIR"/.test(relYml) && /--notes-file notes\.md "\$DIR\.zip"/.test(relYml), "and it's attached to the release");
 
-  // Without Node, the launcher serves a copy of the app's files: the same list.
-  const bat = read("Start RP Card Vault.bat");
-  const staged = ((bat.match(/robocopy "%~dp0\." "%STAGE%" ([^\r\n]*?) \/NJH/) || [])[1] || "").split(/\s+/)
-    .concat(/robocopy "%~dp0lib" "%STAGE%\\lib"/.test(bat) ? ["lib"] : []);
-  t.ok(served.every((f) => staged.indexOf(f) >= 0), "the Python fallback's copy has every file the server serves",
-    served.filter((f) => staged.indexOf(f) < 0));
-
-  // The Mac and Linux launchers: in the zip marked as programs, and the same copy without Node.
+  // The Mac and Linux launchers: in the zip marked as programs.
   const unix = launchers.filter((f) => /\.(sh|command)$/i.test(f));
   t.ok(unix.length === 3 && unix.every((f) => new RegExp("chmod \\+x [^\\n]*\\$DIR/" + reEscape(f)).test(relYml)), "start.sh, stop.sh and the .command are marked as programs in the zip", unix);
-  const sh = read("start.sh");
-  const shStaged = [...(((sh.match(/\ncp ([^\n]*) "\$STAGE\/"/) || [])[1] || "").matchAll(/"\$DIR\/([^"]+)"/g))].map((m) => m[1])
-    .concat(/cp -R "\$DIR\/lib" "\$STAGE\/lib"/.test(sh) ? ["lib"] : []);
-  t.ok(served.every((f) => shStaged.indexOf(f) >= 0), "start.sh's Python fallback copies every file the server serves too",
-    served.filter((f) => shStaged.indexOf(f) < 0));
-  t.ok(shStaged.every((f) => served.indexOf(f) >= 0), "and nothing else", shStaged.filter((f) => served.indexOf(f) < 0));
+  // Only serve.js serves the vault: no launcher falls back to a plain web server without its protections.
+  t.ok(launchers.every((f) => !/http\.server|python/i.test(read(f).toString("latin1").split(/\r?\n/).filter((l) => !/^\s*(#|rem\b|')/i.test(l)).join("\n"))),
+    "no launcher serves the vault with Python's plain web server");
 }
 {
   // The awk the workflow runs, done in JS: the section must exist and not run into the next one.

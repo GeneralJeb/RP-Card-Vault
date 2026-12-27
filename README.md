@@ -20,7 +20,7 @@ A local library for roleplay character cards (the PNG and JSON cards used by Sil
 
 - **Windows, macOS or Linux**, with **Chrome or Edge** (or another Chromium browser, such as Vivaldi or Chromium itself). The vault reads and files your cards through the browser's File System Access API. Brave has it switched off by default; the vault explains how to turn it on.
 - **Firefox and Safari aren't supported right now.** Neither has that API, so the vault can't save edits to your card files or move them there. Support may come later, in a more limited form.
-- **[Node.js](https://nodejs.org) 20 or newer.** If you run SillyTavern you probably have it. Without Node, the launcher falls back to Python and the vault runs without the AI features.
+- **[Node.js](https://nodejs.org) 20 or newer.** If you run SillyTavern you probably have it. Without Node, the launcher says where to get it (or put a portable Node in a `node` folder next to the vault, see [running from a USB drive](docs/portable.md)).
 
 ## Start it
 
@@ -61,7 +61,7 @@ Other setups will probably work; these are the ones that have been checked.
 - **Nothing is loaded from the internet.** Libraries and fonts ship with the vault.
 - **Card text only leaves your machine if you choose a remote AI endpoint,** and then only what you ask it to work on.
 - **You can keep folders private from the AI.** Right-click a folder → **Keep private from the AI**, and none of its cards is sent to a model or shown to the agent.
-- **You can see exactly what was sent.** ✦ AI panel → **What was sent** lists every request of this session, word for word, with the model and host it went to.
+- **You can see exactly what was sent.** ✦ AI panel → **What was sent** lists every request of this session, with the model and host it went to: the latest 50 word for word, and older ones by their time, card, model, host and size.
 
 ## More
 

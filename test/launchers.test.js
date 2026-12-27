@@ -202,6 +202,9 @@ console.log("\nthe launchers use port " + DEFAULT_PORT + ", or the one in vault.
       "Start passes --restart, so a server already on the port is replaced");
     t.ok(!/call "%~dp0Stop RP Card Vault\.bat"/i.test(text),
       "and no longer needs to shell out to the stop script to do it");
+    const code = text.split("\r\n").filter((l) => !/^\s*rem\b/i.test(l)).join("\n");
+    t.ok(!/python|http\.server|robocopy/i.test(code) && /Node\.js was not found/.test(code) && /exit \/b 1/i.test(code),
+      "without Node, Start serves nothing (no plain Python server without the vault's protections) and says where to get Node");
     for (const g of Array.from(new Set(text.match(/goto\s+:(\w+)/gi) || []))) {
       const label = g.split(":")[1];
       t.ok(new RegExp("^:" + label + "\\s*$", "mi").test(text), "the .bat has a :" + label + " label");
@@ -550,8 +553,9 @@ console.log("\nthe Mac and Linux launchers use port " + DEFAULT_PORT + ", or the
       "start.sh passes --restart, so a server already on the port is replaced, and passes its own arguments on");
     const portable = text.indexOf('if [ -x "$DIR/node/bin/node" ]; then NODE=$DIR/node/bin/node');
     t.ok(portable > 0 && portable < text.indexOf("command -v node"), "it uses node/bin/node next to it before looking for an installed Node");
-    t.ok(/mktemp -d/.test(text) && /trap 'rm -rf "\$STAGE"' EXIT/.test(text) && /--bind 127\.0\.0\.1 --directory "\$STAGE"/.test(text),
-      "without Node, Python serves a copy of the app's own files, on this computer only, and the copy is removed afterwards");
+    const code = text.split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
+    t.ok(!/python|http\.server/i.test(code) && /Node\.js was not found/.test(code) && /nodejs\.org/.test(code) && /exit 1\s*$/.test(code),
+      "without Node, start.sh serves nothing (no plain Python server without the vault's protections) and says where to get Node");
   }
   if (stop) {
     const text = stop.toString("latin1");

@@ -2247,6 +2247,95 @@ function searchBlobFor(rec) {
   ].join(" \u00b7 ").toLowerCase();
 }
 
+/**
+ * A card's record as the grid, the filters and the counts read it: the card
+ * with its edits (tags, name, creator, version, flags, notes…) applied, and
+ * where it stands. `env` is { inTrash, isPrivate, keptPrivate, sendDest,
+ * sendDestIndex }. reuseRecords decides when to call it again.
+ */
+function buildRecord(c, e, env) {
+  const tags = effectiveTags(c, e);
+  const nameOv = (e && e.fields && e.fields.name) || "";
+  // An edited creator or version shows everywhere at once, as an edited name does.
+  const ownField = (k) => !!(e && e.fields && Object.prototype.hasOwnProperty.call(e.fields, k));
+  const r = Object.assign({}, c, {
+    tags,
+    fileTags: c.tags || [],   // the tags in the card file itself, before vault edits
+    addedTags: addedTagsOf(c, e),
+    vaultTags: vaultTagsOf(e),
+    flags: flagsOf(e),
+    pending: pendingEditCount(e),
+    name: nameOv || c.name,
+    creator: ownField("creator") ? e.fields.creator : c.creator,
+    version: ownField("character_version") ? e.fields.character_version : c.version,
+    favorite: !!(e && e.favorite),
+    rating: (e && e.rating) || 0,
+    notes: (e && e.notes) || "",
+    edited: isEdited(e),
+    aiPending: proposalCount(e && e.aiProposal) > 0,
+    inTrash: env.inTrash(c.rootId, c.dir),
+    // A card trashed out of a private folder stays private until it leaves the trash.
+    aiPrivate: env.isPrivate(c.rootId, c.dir) || (env.keptPrivate.has(c.id) && env.inTrash(c.rootId, c.dir)),
+    sentState: env.sendDest ? destinationStatus(c, e, env.sendDest, env.sendDestIndex).state : "",
+  });
+  r.search = searchBlobFor(r);
+  return r;
+}
+
+/*
+ * Typing in a card changes one card's edits, and rebuilding every card's
+ * record (and Dupes and the tag counts after them) on each keystroke is slow
+ * in a big library. So a record is reused while three things hold:
+ *   - its card is the same object (a rescan or a move makes a new one);
+ *   - its edits are the same object (every change to them makes a new one);
+ *   - `ctx` is the same object. The App makes a new one whenever anything
+ *     else a record reads changes: the trash folder, private folders and
+ *     cards trashed out of them, the Send destination and its folder's
+ *     index, and the custom flags' names (search reads them).
+ * A record that reads anything else must add it to ctx, or it goes stale.
+ * docs/development.md says the same.
+ *
+ * Returns { records, cache }; pass the cache back next time.
+ */
+function reuseRecords(cards, editOf, ctx, cache, build) {
+  const next = new Map();
+  const records = (cards || []).map((c) => {
+    const e = editOf(c);
+    const was = cache && cache.get(c.id);
+    const r = was && was.c === c && was.e === e && was.ctx === ctx ? was.r : build(c, e);
+    next.set(c.id, { c, e, ctx, r });
+    return r;
+  });
+  return { records, cache: next };
+}
+
+/* The record fields Dupes reads (detectDupes and the dialog), and those the tag and flag counts read. */
+const DUPE_FIELDS = ["id", "rootId", "dir", "rel", "file", "sig", "ok", "fp", "lfp", "hasName", "name", "creator", "version", "simSig", "size", "mtime", "spec"];
+const TAG_COUNT_FIELDS = ["id", "tags", "addedTags", "vaultTags", "flags", "inTrash"];
+
+/**
+ * `prev` when `next` holds the same records with the same `fields`, else
+ * `next`: so a list derived from only those fields isn't rebuilt when
+ * something else about a card changed (a note typed, a rating).
+ */
+function keepIfSameOn(prev, next, fields) {
+  if (!prev || prev.length !== next.length) return next;
+  for (let i = 0; i < next.length; i++) {
+    const a = prev[i], b = next[i];
+    if (a === b) continue;
+    for (const f of fields) if (!sameShallow(a[f], b[f])) return next;
+  }
+  return prev;
+}
+
+/** Equal values, or arrays with equal items (a record's tag list is a new array each time it's built). */
+function sameShallow(x, y) {
+  if (x === y) return true;
+  if (!Array.isArray(x) || !Array.isArray(y) || x.length !== y.length) return false;
+  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false;
+  return true;
+}
+
 /* ── import-mode roots ──────────────────────────────────────────────
    Brave removes the File System Access API outright, and Firefox/Safari
    never shipped it. <input type="file" webkitdirectory> still hands us a
@@ -4947,8 +5036,19 @@ async function cardReplacementBytes(currentBytes, currentName, inBytes, inName) 
   try { parsedIn = await parseCardBytes(inBytes, inName); } catch (e) { parsedIn = { ok: false, err: e.message }; }
   if (!parsedIn || !parsedIn.ok) throw new Error(inName + " can't be read as a card" + (parsedIn && parsedIn.err ? " (" + parsedIn.err + ")" : "") + ", so nothing was changed.");
   const to = cardFormatOf(currentName), from = cardFormatOf(inName);
-  if (from === to && (to !== "png" || isPng(inBytes))) return { bytes: inBytes, parsed: parsedIn, how: "as-is", left: 0 };
-  const v3 = buildV3Payload(parsedIn.data, null, rawCharacterBook(parsedIn.raw), parsedIn.raw);
+  // Fields a V2-only front end leaves out are kept from this card (keptOnReplace).
+  const keep = keptOnReplace(await rawCardFromBytes(currentBytes, currentName), parsedIn.raw);
+  const kept = keep.map((k) => k.label);
+  const withKept = (v3) => { for (const k of keep) v3.data[k.key] = k.value; return v3; };
+  if (from === to && (to !== "png" || isPng(inBytes))) {
+    if (!keep.length) return { bytes: inBytes, parsed: parsedIn, how: "as-is", left: 0, kept };
+    // Something to keep: the file's own picture and files stay, and only its card text is rewritten.
+    const out = await writeCardFile(inBytes, inName, withKept(buildV3Payload(parsedIn.data, null, rawCharacterBook(parsedIn.raw), parsedIn.raw)), to);
+    const parsed = await parseCardBytes(out.bytes, currentName);
+    if (!parsed || !parsed.ok) throw new Error("The card from " + inName + " couldn't be written as a " + CARD_FORMATS[to].label + " file, so nothing was changed.");
+    return { bytes: out.bytes, parsed, how: "as-is-kept", left: out.left || 0, kept };
+  }
+  const v3 = withKept(buildV3Payload(parsedIn.data, null, rawCharacterBook(parsedIn.raw), parsedIn.raw));
   let out;
   if (from === "json") {
     if (to === "png" && !isPng(currentBytes)) throw new Error("This card's file isn't a PNG the vault can write into, so a JSON card can't be put in it. Nothing was changed.");
@@ -4972,7 +5072,31 @@ async function cardReplacementBytes(currentBytes, currentName, inBytes, inName) 
   }
   const parsed = await parseCardBytes(out.bytes, currentName);
   if (!parsed || !parsed.ok) throw new Error("The card from " + inName + " couldn't be written as a " + CARD_FORMATS[to].label + " file, so nothing was changed.");
-  return { bytes: out.bytes, parsed, how: out.how, left: out.left || 0 };
+  return { bytes: out.bytes, parsed, how: out.how, left: out.left || 0, kept };
+}
+
+/*
+ * The card fields that Replace with another file keeps from the card when
+ * the incoming file has no key for them at all: what a front end that only
+ * knows the older V2 fields leaves out. A key that's there, even empty, is
+ * the incoming file's choice and wins.
+ */
+const KEPT_ON_REPLACE = [
+  { key: "nickname", label: "Nickname" },
+  { key: "source", label: "Source" },
+  { key: "group_only_greetings", label: "Group-only greetings" },
+  { key: "creation_date", label: "Creation date" },
+  { key: "creator_notes_multilingual", label: "Creator notes in other languages" },
+];
+
+/** [{ key, label, value }]: what this card (`currentRaw`) has that the incoming card (`incomingRaw`) has no key for. */
+function keptOnReplace(currentRaw, incomingRaw) {
+  const fields = (raw) => (raw && typeof raw === "object" ? (raw.data && typeof raw.data === "object" ? raw.data : raw) : null);
+  const cur = fields(currentRaw), inc = fields(incomingRaw);
+  if (!cur || !inc) return [];
+  const has = (v) => (Array.isArray(v) ? v.length > 0 : v && typeof v === "object" ? Object.keys(v).length > 0 : !!v);
+  return KEPT_ON_REPLACE.filter((f) => !Object.prototype.hasOwnProperty.call(inc, f.key) && has(cur[f.key]))
+    .map((f) => ({ key: f.key, label: f.label, value: cur[f.key] }));
 }
 
 /* ── automatic backups of vault data ──────────────────────────────────────
@@ -10605,9 +10729,31 @@ function aiSentHeader(e) {
   return parts.join(" · ");
 }
 
-/** The line saying older requests are no longer kept, or "" while all are. */
-function aiSentShowing(shown, total) {
-  return total > shown ? "Showing the latest " + fmtNum(shown) + " of " + fmtNum(total) + " requests this session; older ones aren't kept." : "";
+/** An entry with its text dropped: its header stays (time, what for, model, host, size, tool names). */
+function aiSentHeaderOnly(e) {
+  return Object.assign({}, e, { messages: [], tools: (e.tools || []).map((t) => ({ name: t.name, description: "" })), textDropped: true });
+}
+
+/**
+ * Put a request at the top of What was sent (newest first). The latest
+ * `keepFull` keep their text; older ones keep only their header, so every
+ * request of the session can still be found; past `max` the oldest go.
+ */
+function aiSentAdd(log, entry, keepFull, max) {
+  log.unshift(entry);
+  if (log.length > keepFull && !log[keepFull].textDropped) log[keepFull] = aiSentHeaderOnly(log[keepFull]);
+  if (log.length > max) log.length = max;
+  return log;
+}
+
+/**
+ * The line above the list, or "" while every request is kept in full:
+ * `full` kept word for word, `kept` listed in all, `total` this session.
+ */
+function aiSentShowing(full, kept, total) {
+  if (total > kept) return "Showing the latest " + fmtNum(kept) + " of " + fmtNum(total) + " requests this session; older ones aren't kept.";
+  if (kept > full) return "The latest " + fmtNum(full) + " are kept word for word; the " + fmtNum(kept - full) + " before them show their header only (text not kept).";
+  return "";
 }
 
 /*__PURE_JS_END__*/
@@ -10638,7 +10784,9 @@ if (typeof window !== "undefined") {
  * holds card text, so it goes when the page closes.
  */
 const AI_SENT_LOG = [];
-const AI_SENT_MAX = 50;
+const AI_SENT_MAX = 50;          // kept word for word
+const AI_SENT_HEADERS_MAX = 20000;   // listed by their header (about 2 MB after a run over 10,000 cards)
+const AI_SENT_PAGE = 100;        // entries drawn at a time
 const aiSentListeners = new Set();
 let AI_SENT_TOTAL = 0;                          // every request this session, including those no longer kept
 let AI_SENT_RELAY = { host: "", model: "" };    // the local server's endpoint and its model, set by the App
@@ -10647,8 +10795,7 @@ function recordAiSent(bodyText, what) {
   const e = aiSentEntry(bodyText, { for: what, host: AI_SENT_RELAY.host, defaultModel: AI_SENT_RELAY.model });
   if (!e) return;
   AI_SENT_TOTAL++;
-  AI_SENT_LOG.unshift(e);
-  AI_SENT_LOG.length = Math.min(AI_SENT_LOG.length, AI_SENT_MAX);
+  aiSentAdd(AI_SENT_LOG, e, AI_SENT_MAX, AI_SENT_HEADERS_MAX);
   notifyAll(aiSentListeners);
 }
 
@@ -13679,10 +13826,17 @@ function CardHistory({ rec, body, history, locked }) {
             <div style={{ fontSize: 11.5, lineHeight: 1.6, color: "var(--text-secondary)", marginBottom: 8 }}>
               <strong>{prep.fileName}</strong>{" "}
               {prep.how === "as-is" ? "goes in as it is, picture and all."
+                : prep.how === "as-is-kept" ? "goes in with its picture, and its card text is written in again to keep what it leaves out."
                 : prep.how === "text" ? "is a JSON card: its text goes into this card's file, which keeps its picture."
                 : "is written as this card's " + CARD_FORMATS[cardFormatOf(rec.file)].label + " file" +
                   (prep.left ? ", leaving out " + prep.left + " file" + (prep.left === 1 ? "" : "s") + " a " + CARD_FORMATS[cardFormatOf(rec.file)].label + " can't hold" : ", with its picture where the format holds one") + "."}
             </div>
+            {prep.kept && prep.kept.length ? (
+              <div className="replace-kept" style={Object.assign({}, note, { marginBottom: 8 })}>
+                Kept from this card: {prep.kept.join(", ")}. {prep.fileName} has no such field{prep.kept.length === 1 ? "" : "s"} at all, as a front end that only knows the older V2 fields writes it.
+                An empty one in the file would clear it; to remove one, clear it here in the vault.
+              </div>
+            ) : null}
             {(() => {
               const changes = cardChanges(body, prep.parsed.data);
               return changes.length ? diffs(changes, ["Now", "From " + prep.fileName])
@@ -16594,6 +16748,7 @@ function AiNumBox({ label, value, spec, step, onChange, hint, suffix }) {
 function AiSentLog() {
   const [, setTick] = useState(0);
   const [open, setOpen] = useState(false);
+  const [shown, setShown] = useState(AI_SENT_PAGE);   // drawn a page at a time: a long run lists thousands
   useEffect(() => {
     const fn = () => setTick((n) => n + 1);
     aiSentListeners.add(fn);
@@ -16607,8 +16762,15 @@ function AiSentLog() {
       {open ? (
         <div style={{ marginTop: 8, maxHeight: 360, overflow: "auto", border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-sm)", padding: 8 }}>
           {AI_SENT_LOG.length ? null : <div style={{ fontSize: 11, color: "var(--text-muted)" }}>Nothing yet. Each request to the AI shows up here, word for word.</div>}
-          {aiSentShowing(AI_SENT_LOG.length, AI_SENT_TOTAL) ? <div className="ai-sent-showing" style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>{aiSentShowing(AI_SENT_LOG.length, AI_SENT_TOTAL)}</div> : null}
-          {AI_SENT_LOG.map((e, i) => (
+          {(() => {
+            const line = aiSentShowing(Math.min(AI_SENT_LOG.length, AI_SENT_MAX), AI_SENT_LOG.length, AI_SENT_TOTAL);
+            return line ? <div className="ai-sent-showing" style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>{line}</div> : null;
+          })()}
+          {AI_SENT_LOG.slice(0, shown).map((e, i) => e.textDropped ? (
+            <div key={e.at + ":" + i} className="ai-sent-entry ai-sent-header-only" style={{ marginBottom: 6, fontSize: 11, color: "var(--text-muted)", paddingLeft: 12 }}>
+              {new Date(e.at).toLocaleTimeString()} · {aiSentHeader(e)} · (text not kept)
+            </div>
+          ) : (
             <details key={e.at + ":" + i} className="ai-sent-entry" style={{ marginBottom: 6 }}>
               <summary style={{ cursor: "pointer", fontSize: 11, color: "var(--text-secondary)" }}>
                 {new Date(e.at).toLocaleTimeString()} · {aiSentHeader(e)}
@@ -16631,6 +16793,11 @@ function AiSentLog() {
               ))}
             </details>
           ))}
+          {AI_SENT_LOG.length > shown ? (
+            <SmallBtn color="muted" onClick={() => setShown(shown + AI_SENT_PAGE)}>
+              {"Show " + fmtNum(Math.min(AI_SENT_PAGE, AI_SENT_LOG.length - shown)) + " more of " + fmtNum(AI_SENT_LOG.length - shown)}
+            </SmallBtn>
+          ) : null}
         </div>
       ) : null}
       <div style={{ fontSize: 10, color: "var(--text-muted)", marginTop: 4 }}>Kept only while this page is open.</div>
@@ -17980,40 +18147,22 @@ function App() {
   const sendDestIndex = useMemo(() => destFolderIndex(sendDest), [destFolderIndex, sendDest]);
 
   /* ---- merged records ---- */
+  // A record is rebuilt only when its card, its edits or what's in this
+  // context changed (reuseRecords): typing in one card rebuilds one record.
+  const recordCtx = useMemo(() => ({}),
+    [settings.trashKey, settings.privateFolders, settings.privateTrashed, settings.customFlags, sendDest, sendDestIndex]);
+  const recordCache = useRef(null);
   const records = useMemo(() => {
-    const inTrash = makeTrashTest(settings);
-    const isPrivate = makePrivateTest(settings);
-    const keptPrivate = new Set(settings.privateTrashed || []);
-    return cards.map((c) => {
-      const e = editsMap.get(c.fp);
-      const tags = effectiveTags(c, e);
-      const nameOv = (e && e.fields && e.fields.name) || "";
-      // An edited creator or version shows everywhere at once, as an edited name does.
-      const ownField = (k) => !!(e && e.fields && Object.prototype.hasOwnProperty.call(e.fields, k));
-      const r = Object.assign({}, c, {
-        tags,
-        fileTags: c.tags || [],   // the tags in the card file itself, before vault edits
-        addedTags: addedTagsOf(c, e),
-        vaultTags: vaultTagsOf(e),
-        flags: flagsOf(e),
-        pending: pendingEditCount(e),
-        name: nameOv || c.name,
-        creator: ownField("creator") ? e.fields.creator : c.creator,
-        version: ownField("character_version") ? e.fields.character_version : c.version,
-        favorite: !!(e && e.favorite),
-        rating: (e && e.rating) || 0,
-        notes: (e && e.notes) || "",
-        edited: isEdited(e),
-        aiPending: proposalCount(e && e.aiProposal) > 0,
-        inTrash: inTrash(c.rootId, c.dir),
-        // A card trashed out of a private folder stays private until it leaves the trash.
-        aiPrivate: isPrivate(c.rootId, c.dir) || (keptPrivate.has(c.id) && inTrash(c.rootId, c.dir)),
-        sentState: sendDest ? destinationStatus(c, e, sendDest, sendDestIndex).state : "",
-      });
-      r.search = searchBlobFor(r);
-      return r;
-    });
-  }, [cards, editsMap, settings.trashKey, settings.privateFolders, settings.privateTrashed, sendDest, sendDestIndex]);
+    const env = { inTrash: makeTrashTest(settings), isPrivate: makePrivateTest(settings), keptPrivate: new Set(settings.privateTrashed || []), sendDest, sendDestIndex };
+    const out = reuseRecords(cards, (c) => editsMap.get(c.fp), recordCtx, recordCache.current, (c, e) => buildRecord(c, e, env));
+    recordCache.current = out.cache;
+    return out.records;
+  }, [cards, editsMap, recordCtx]);
+  // Dupes and the tag and flag counts read only some fields: a note typed or
+  // a rating given leaves them as they were.
+  const dupeRecordsRef = useRef(null), tagRecordsRef = useRef(null);
+  const dupeRecords = useMemo(() => (dupeRecordsRef.current = keepIfSameOn(dupeRecordsRef.current, records, DUPE_FIELDS)), [records]);
+  const tagRecords = useMemo(() => (tagRecordsRef.current = keepIfSameOn(tagRecordsRef.current, records, TAG_COUNT_FIELDS)), [records]);
 
   const recById = useMemo(() => {
     const m = new Map();
@@ -18022,7 +18171,7 @@ function App() {
   }, [records]);
 
   // Tag and flag counts count the cards the grid can show: trashed ones only while they're on show.
-  const counted = useMemo(() => countedCards(records, filters, settings), [records, filters.flags, filters.dirs, settings]);
+  const counted = useMemo(() => countedCards(tagRecords, filters, settings), [tagRecords, filters.flags, filters.dirs, settings]);
   const tagIndex = useMemo(
     () => buildTagIndex(counted, tagMeta, settings.normalizeTags),
     [counted, tagMeta, settings.normalizeTags]
@@ -18052,8 +18201,8 @@ function App() {
   }, []);
 
   const dupes = useMemo(
-    () => detectDupes(records, dupeIgnore, dupeExcluder),
-    [records, dupeIgnore, dupeExcluder]
+    () => detectDupes(dupeRecords, dupeIgnore, dupeExcluder),
+    [dupeRecords, dupeIgnore, dupeExcluder]
   );
 
   const [dupeKeepers, setDupeKeepers] = useState({});

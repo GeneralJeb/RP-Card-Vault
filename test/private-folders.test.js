@@ -10,7 +10,8 @@ const { loadPureRegion } = require("./pure-region");
 const t = require("./harness");
 
 const { mod: V } = loadPureRegion(["missingPrivateFolders", "missingPrivateText", "privateFolderChoices", "privateTrashAfterMoves",
-  "nowVisibleToAi", "makeTrashTest", "dirKey", "parseDirKey", "isImportRoot"]);
+  "nowVisibleToAi", "makeTrashTest", "dirKey", "parseDirKey", "isImportRoot",
+  "buildRecord", "reuseRecords", "keepIfSameOn", "makePrivateTest", "DUPE_FIELDS", "TAG_COUNT_FIELDS"]);
 
 console.log("\nmissing private folders");
 {
@@ -75,6 +76,75 @@ console.log("\nthe wording says what each thing does");
   t.ok(/To keep a folder's cards from the AI, right-click it in the sidebar/.test(html), "the AI panel's privacy notes name private folders");
   const yours = (readme.split("## Your data")[1] || "").split("\n## ")[0];
   t.ok(/Keep private from the AI/.test(yours) && /What was sent/.test(yours), "the README's Your data names private folders and What was sent");
+}
+
+console.log("\nrecords reused while typing match a full rebuild, private and trash state included");
+{
+  // The App's records: a card's record is reused while its card, its edits
+  // and the context are the same objects (reuseRecords). Each step below is
+  // compared with every record built afresh.
+  const card = (id, dir, over) => Object.assign({ id: "r1:" + (dir ? dir + "/" : "") + id + ".png", rootId: "r1", dir, file: id + ".png", rel: (dir ? dir + "/" : "") + id + ".png",
+    fp: "fp-" + id, name: id, creator: "", version: "", tags: ["t-" + id], ok: true, sig: "s-" + id }, over || {});
+  let cards = [card("ada", "Noir"), card("bram", "Sci-Fi"), card("cora", ""), card("dina", "Trash")];
+  let edits = new Map();
+  let settings = { trashKey: "r1::Trash", privateFolders: [], privateTrashed: [] };
+  let ctx = {}, cache = null, builds = 0;
+  const envOf = (st) => ({ inTrash: V.makeTrashTest(st), isPrivate: V.makePrivateTest(st), keptPrivate: new Set(st.privateTrashed || []), sendDest: null, sendDestIndex: null });
+  const run = () => {
+    const env = envOf(settings);
+    const out = V.reuseRecords(cards, (c) => edits.get(c.fp), ctx, cache, (c, e) => { builds++; return V.buildRecord(c, e, env); });
+    cache = out.cache;
+    return out.records;
+  };
+  const full = () => { const env = envOf(settings); return cards.map((c) => V.buildRecord(c, edits.get(c.fp), env)); };
+  const same = (label) => {
+    builds = 0;
+    const got = run(), want = full();
+    t.eq(JSON.stringify(got), JSON.stringify(want), label + ": the records match a full rebuild");
+    return got;
+  };
+  const edit = (fp, patch) => { edits = new Map(edits); edits.set(fp, Object.assign({}, edits.get(fp) || { fingerprint: fp }, patch)); };
+  const by = (recs, id) => recs.find((r) => r.name === id || r.id.indexOf(id) >= 0);
+
+  same("first build");
+  edit("fp-ada", { notes: "Keeps a lamp lit." });
+  let recs = same("a note typed");
+  t.eq(builds, 1, "and only the card typed in was built again");
+  edit("fp-bram", { tags: ["t-bram", "sea"], fields: { name: "Bram Keeper", creator: "Kazu" } });
+  recs = same("tags, name and creator edited");
+  t.ok(by(recs, "Bram Keeper").creator === "Kazu" && by(recs, "Bram Keeper").tags.indexOf("sea") >= 0, "the edits show");
+
+  settings = Object.assign({}, settings, { privateFolders: ["r1::Noir"] }); ctx = {};
+  recs = same("a folder made private");
+  t.ok(by(recs, "ada").aiPrivate && !by(recs, "bram").aiPrivate, "its card is private at once, and only its card");
+  t.eq(builds, cards.length, "a new context rebuilds every record");
+
+  cards = cards.map((c) => (c.name === "ada" ? card("ada", "Trash") : c));
+  settings = Object.assign({}, settings, { privateTrashed: ["r1:Trash/ada.png"] }); ctx = {};
+  recs = same("a private card trashed");
+  t.ok(by(recs, "ada").inTrash && by(recs, "ada").aiPrivate, "it's in the trash and still private");
+
+  cards = cards.map((c) => (c.dir === "Sci-Fi" ? card(c.file.replace(".png", ""), "Space", { fp: c.fp, tags: c.tags }) : c));
+  recs = same("a folder renamed");
+  t.ok(by(recs, "Bram Keeper").dir === "Space" && by(recs, "Bram Keeper").notes === "", "the moved card's record follows it");
+
+  settings = Object.assign({}, settings, { privateFolders: [] }); ctx = {};
+  recs = same("the folder made public again");
+  t.ok(by(recs, "ada").aiPrivate, "a card trashed out of it stays private until it leaves the trash");
+  t.ok(!by(recs, "cora").aiPrivate && !by(recs, "cora").inTrash, "and the others are neither private nor trashed");
+
+  // What Dupes and the tag counts read: a note leaves them alone, a name or a tag doesn't.
+  const before = run();
+  edit("fp-cora", { notes: "Grows roses." });
+  let after = run();
+  t.ok(V.keepIfSameOn(before, after, V.DUPE_FIELDS) === before && V.keepIfSameOn(before, after, V.TAG_COUNT_FIELDS) === before,
+    "a note typed leaves Dupes' and the tag counts' input as it was");
+  edit("fp-cora", { fields: { name: "Cora Gardener" } });
+  const renamed = run();
+  t.ok(V.keepIfSameOn(after, renamed, V.DUPE_FIELDS) === renamed, "a new name gives Dupes a new input");
+  edit("fp-cora", { tags: ["roses"] });
+  t.ok(V.keepIfSameOn(renamed, run(), V.TAG_COUNT_FIELDS) !== renamed, "and a new tag gives the tag counts one");
+  t.ok(V.keepIfSameOn(renamed, renamed.slice(0, 2), V.DUPE_FIELDS).length === 2, "a card gone is a new input too");
 }
 
 t.done();

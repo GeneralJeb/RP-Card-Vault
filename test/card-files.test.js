@@ -699,6 +699,40 @@ async function main() {
       t.ok((await picturesOf(r.bytes)) === icon && JSON.stringify(r.parsed.raw.data.assets.map((a) => a.uri)) === JSON.stringify([icon, web.uri]),
         "a JSON card's own list keeps the .charx's picture too, and adds what it names on the web");
     }
+    {
+      // A front end that only knows V2 fields sends the card back without the V3 ones.
+      const v3 = card();
+      Object.assign(v3.data, { nickname: "Addie", source: ["https://example.com/ada"], group_only_greetings: ["Hello, all of you."], creation_date: 1600000000,
+        creator_notes_multilingual: { fr: "Une horlogère." } });
+      const full = V.writeCardIntoPng(pic([200, 0, 0]), v3, V.buildV2Payload(v3));
+      const v2 = V.buildV2Payload(card({ description: "Back from a V2 front end." }));
+      delete v2.data.creation_date;
+      const v2png = V.writeCardIntoPng(pic([0, 0, 200]), v2, v2);
+      t.ok(!("nickname" in v2.data) && !("source" in v2.data), "(the V2 card has no nickname or source key)");
+      r = await V.cardReplacementBytes(full, "ada.png", v2png, "Ada (V2).png");
+      const d3 = r.parsed.raw.data;
+      t.eq(r.kept, ["Nickname", "Source", "Group-only greetings", "Creation date", "Creator notes in other languages"], "a V2 card for a V3 one keeps the fields it has no key for, named as the Fields tab names them");
+      t.ok(r.how === "as-is-kept" && d3.nickname === "Addie" && d3.source[0] === "https://example.com/ada" && d3.group_only_greetings[0] === "Hello, all of you." &&
+        d3.creation_date === 1600000000 && d3.creator_notes_multilingual.fr === "Une horlogère." && d3.description === "Back from a V2 front end.",
+        "they're written into the new file, beside its own text", JSON.stringify(d3).slice(0, 200));
+      t.eq(hex(V.pngWithoutCard(r.bytes)), hex(V.pngWithoutCard(v2png)), "and the new file keeps its own picture: only its card text is written again");
+      const emptied = card({ description: "Nickname cleared." });
+      emptied.data.nickname = "";
+      r = await V.cardReplacementBytes(full, "ada.png", V.writeCardIntoPng(pic([0, 0, 200]), emptied, V.buildV2Payload(emptied)), "ada2.png");
+      t.ok(r.kept.indexOf("Nickname") < 0 && r.parsed.raw.data.nickname === "", "a nickname key that's there but empty still clears it: that's the file's choice");
+      const whole = card({ description: "Every field there." });
+      Object.assign(whole.data, { nickname: "", source: [], group_only_greetings: [], creation_date: 1700000000, creator_notes_multilingual: {} });
+      const wholePng = V.writeCardIntoPng(pic([0, 0, 200]), whole, V.buildV2Payload(whole));
+      r = await V.cardReplacementBytes(full, "ada.png", wholePng, "same.png");
+      t.ok(r.how === "as-is" && V.sameBytes(r.bytes, wholePng) && !r.kept.length, "a file with all those keys, even empty, still goes in as it is, byte for byte");
+      r = await V.cardReplacementBytes(full, "ada.png", jsonOf(v2), "ada.json");
+      t.ok(r.how === "text" && r.parsed.raw.data.nickname === "Addie" && r.kept.indexOf("Nickname") >= 0, "a V2 JSON card keeps them too");
+      global.JSZip = global.JSZip || require("../lib/jszip.min.js");
+      const zc = new JSZip();
+      zc.file("card.json", JSON.stringify(v3));
+      r = await V.cardReplacementBytes(await zc.generateAsync({ type: "uint8array" }), "ada.charx", jsonOf(v2), "ada.json");
+      t.ok(r.parsed.raw.data.nickname === "Addie" && r.parsed.raw.data.source[0] === "https://example.com/ada", "and so does a .charx replaced by one");
+    }
     r = await V.cardReplacementBytes(jsonOf(card()), "ada.json", newer, "ada.png");
     t.ok(r.how === "converted" && r.left === 1 && JSON.parse(new TextDecoder().decode(r.bytes)).data.description === "A clockmaker who lost her hand.",
       "a PNG for a JSON card is written as JSON, saying its picture couldn't come along");

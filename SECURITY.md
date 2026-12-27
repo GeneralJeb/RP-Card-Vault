@@ -63,7 +63,7 @@ A model service sees everything sent to it, and what it keeps is up to its own p
 
 - **Private folders:** right-click a folder and choose **Keep private from the AI**. Its cards, and those below it, are never sent to a model. The agent can't list, search, read or change them, and every card action refuses them.
 - **Local models only** (✦ AI panel): any address that isn't on this computer is refused, by the page and by the local server.
-- **What was sent** (✦ AI panel): every request of this session, word for word. It's kept only while the page is open.
+- **What was sent** (✦ AI panel): every request of this session. The latest 50 are kept word for word, and older ones by their header: the time, what for, the model, the host and the size. It's kept only while the page is open.
 - **OpenRouter:** the vault asks OpenRouter by default to use only providers that don't log or train on prompts.
 - **Unencrypted addresses:** the AI panel warns when an address is `http://` and not on this computer.
 - **The agent reads cards only when it needs to.** Its rules keep it to the cards you name, and it has no internet access of its own.

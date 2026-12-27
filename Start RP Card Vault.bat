@@ -73,44 +73,23 @@ if %errorlevel%==0 (
   goto :done
 )
 
-rem Fall back to Python if Node is missing. This serves the page and nothing
-rem else: python -m http.server knows nothing about /__vault/, so the AI relay
-rem and the front-end bridge are both dead in this mode. Everything that runs
-rem in the browser - scanning, tagging, editing - still works.
-rem
-rem python -m http.server would serve EVERY file in its folder (the agent's
-rem workspace, vault.local, .git), so it serves a copy of just the app's own
-rem files, kept in a temporary folder.
-set STAGE=%TEMP%\rp-card-vault-web-%VAULT_PORT%
-set PY=
-where py >nul 2>nul
-if %errorlevel%==0 set PY=py
-if not defined PY (
-  where python >nul 2>nul
-  if not errorlevel 1 set PY=python
-)
-if not defined PY goto :nopython
-
-rem /MIR keeps the copy in step with this folder: changed files are copied,
-rem unchanged ones skipped, and anything no longer here removed from it.
-robocopy "%~dp0." "%STAGE%" RP_Card_Vault.html manifest.webmanifest sw.js icon-192.png icon-512.png RP_Card_Vault.ico /NJH /NJS /NFL /NDL /NP >nul
-robocopy "%~dp0lib" "%STAGE%\lib" /MIR /NJH /NJS /NFL /NDL /NP >nul
-echo   Node not found - using Python instead.
-echo   WARNING: no /__vault/ relay, so the AI features and the front-end
-echo            upload bridge will not work. Install Node.js to get them.
-echo   Open: http://127.0.0.1:%VAULT_PORT%/RP_Card_Vault.html
-start "" "http://127.0.0.1:%VAULT_PORT%/RP_Card_Vault.html"
-%PY% -m http.server %VAULT_PORT% --bind 127.0.0.1 --directory "%STAGE%"
-goto :done
-
-:nopython
+rem No Node: say how to get it. There is no fallback to another web server on
+rem purpose: only serve.js adds the protections SECURITY.md describes (the
+rem page's security policy, its headers, the address check), and a plain server
+rem would quietly serve the vault without them.
 echo.
-echo   Neither Node.js nor Python was found on this machine.
+echo   Node.js was not found on this machine.
 echo.
-echo   Node.js is the easier fix - https://nodejs.org  (LTS installer)
+echo   Get it from https://nodejs.org  (LTS installer), or put a portable
+echo   Node in a folder named node next to this file (node\node.exe).
 echo   If you run SillyTavern, you already have it; this window just
 echo   cannot see it, which usually means Node is not on your PATH.
 echo.
+echo   RP_Card_Vault.html still opens straight from its file, with fewer
+echo   features: folders are read-only there, and nothing is kept between visits.
+echo.
+pause
+exit /b 1
 
 :done
 echo.
