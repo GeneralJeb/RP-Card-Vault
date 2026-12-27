@@ -2,6 +2,37 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-26 — section 4, Folders, moves, trash and renames; round 5 built
+
+On `dev` at 9bb845b (#126 merged on 2026-12-26).
+
+**Issues:** #121 (round 5) has proposals 1–4 ticked, built today in #127. Earlier ticks hadn't saved in the owner's browser. While looking into that, `mark-issues.py`'s status lines turned out to start with their hidden marker, which GitHub showed as raw HTML (asterisks visible). The markers now go at the end of the line, and the issue's line endings are kept (44b760e). **Own pull requests:** none open at the start.
+
+**Queued bug:** the Dupes mislabel. #126 changed only version groups, so it's unchanged. Still deferred.
+
+**Read:**
+- `moveCardTo`, `renameCardFile` and `planRename`;
+- the Reference-folder checks they make.
+
+**Checked, not bugs:**
+- A move reads the original, writes the copy, compares it byte for byte (size, then every byte), and only then removes the original.
+- A destination that's the source folder under another spelling (`isSameEntry`) is refused before anything is read.
+- A rename works the same way, and a rename onto the file itself is caught.
+- Reference and imported folders are refused for both moves and renames.
+- Not a bug: a rename that only changes the name's capitals is skipped as "already named that". Windows can't tell those names apart, so it's by design. A missing feature, not a fault.
+
+**Findings:** nothing found.
+
+**Feature built:** round 5 (#121) proposals 1–4, in [#127](https://github.com/GeneralJeb/RP-Card-Vault/pull/127):
+1. Typing in a card stays quick: `buildRecord`, `reuseRecords` and `keepIfSameOn`. A note keystroke's list work goes from 34.7 to 0.7 ms at 5,000 cards, and from 64.8 to 2.1 ms at 10,000.
+2. Replace keeps the V3 fields the incoming file has no key for.
+3. What was sent keeps a header for every request.
+4. The launchers have no Python fallback, and the Linux and Mac CI jobs run Node 24.
+
+Proposal 5 wasn't ticked.
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-12-25 — section 3, Duplicates, versions and filing from the inbox
 
 On `dev` at fa358f8, unchanged.
