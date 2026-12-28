@@ -6416,9 +6416,11 @@ function pickAiNote(rows, kind, model, field, hash) {
 /**
  * Move cached answers to a card's new fingerprint after Save to card.
  * The request hash doesn't change (the saved text is what the overlay
- * already showed), so an answer that was current stays current.
+ * already showed), so an answer that was current stays current. With
+ * `keepOld` they're copied instead: another copy of the card still has the
+ * old fingerprint, and keeps its answers.
  */
-async function migrateAiNotes(oldFp, newFp) {
+async function migrateAiNotes(oldFp, newFp, keepOld) {
   if (!oldFp || !newFp || oldFp === newFp) return 0;
   try {
     const db = await dbOpen();
@@ -6432,7 +6434,7 @@ async function migrateAiNotes(oldFp, newFp) {
     const tx = db.transaction(STORE_AINOTES, "readwrite");
     const os = tx.objectStore(STORE_AINOTES);
     for (const row of rows) {
-      os.delete(row.id);
+      if (!keepOld) os.delete(row.id);
       os.put(Object.assign({}, row, { id: aiNoteId(newFp, row.kind, row.model, row.hash), fingerprint: newFp }));
     }
     await txDone(tx);
@@ -17966,9 +17968,15 @@ function App() {
   // The edits as they are now, for work that outlives a render (a scan).
   const editsRef = useRef(editsMap);
   editsRef.current = editsMap;
+  // The cards as they are now, for the same reason.
+  const cardsRef = useRef(cards);
+  cardsRef.current = cards;
   // Card files the vault has just written itself (a save, a backup put back),
   // by record id: the scan that follows doesn't take them for outside changes.
   const ownWritesRef = useRef(new Set());
+  // Of those, the ones Save to card wrote: their records have already moved to
+  // the new fingerprint (writeCardEdits), so the scan mustn't move them again.
+  const savedIntoRef = useRef(new Set());
   // Edits saved in another window of the vault come in here (see announceEdits).
   useEffect(() => {
     const ch = vaultEditsChannel();
@@ -18578,21 +18586,27 @@ function App() {
     const body = await dbGet(STORE_BODIES, rec.id);
     const res = await saveCardToFile(rec, body, edit, roots, { backup, keep });
     ownWritesRef.current.add(rec.id);
+    savedIntoRef.current.add(rec.id);
     const newFp = await contentFingerprint(res.data);
     // The card as the file now has it, straight away: the rescan that follows
     // can take a while on a big folder. Until then the inspector would show the
     // old text with the edits gone, and whatever you typed would go to the old
     // fingerprint and be lost.
     await dbPut(STORE_BODIES, res.data, rec.id);
+    // Another copy of the card, one that wasn't saved, still has the old
+    // fingerprint: it keeps its record (notes, favourite, flags, changes not
+    // yet saved into it) and its AI answers, as it does when a card is edited
+    // outside the vault (editsFollowingCards).
+    const oldInUse = cardsRef.current.some((c) => c.id !== rec.id && c.fp === rec.fp);
     // Cached AI answers move first: the ✦ AI tab reads them as soon as the card
     // has its new fingerprint.
-    await migrateAiNotes(rec.fp, newFp);
+    await migrateAiNotes(rec.fp, newFp, oldInUse);
     // Anything else on the edit record has to be listed in editAfterSave or it
     // is dropped on the floor the first time a card is saved.
     setEditsMap((prev) => {
       const next = new Map(prev);
       const carried = editAfterSave(edit, prev.get(rec.fp), newFp);
-      if (newFp !== rec.fp) next.delete(rec.fp);
+      if (newFp !== rec.fp && !oldInUse) next.delete(rec.fp);
       next.set(newFp, carried);
       dbPut(STORE_EDITS, carried);
       return next;
@@ -18600,7 +18614,7 @@ function App() {
     setCards((prev) => prev.map((c) => (c.id === rec.id
       ? Object.assign({}, c, { fp: newFp, sig: res.sig || c.sig, scannedAt: Date.now(), name: res.data.name || c.name, tags: res.data.tags })
       : c)));
-    if (newFp !== rec.fp) await dbDel(STORE_EDITS, rec.fp);
+    if (newFp !== rec.fp && !oldInUse) await dbDel(STORE_EDITS, rec.fp);
     return res;
   }, [roots]);
 
@@ -18824,12 +18838,14 @@ function App() {
       }
       // A card whose file changed, and not by the vault's own hand, is marked
       // so, with its text as it was kept beside the new (see "a card's history").
+      const savedNow = new Set();
       {
         const bodyOf = new Map(res.bodies.map((b) => [b.__key, b.__val]));
         for (let i = 0; i < res.records.length; i++) {
           const r = res.records[i], prev = existing.get(r.id);
           const own = ownWritesRef.current.has(r.id);
           ownWritesRef.current.delete(r.id);
+          if (savedIntoRef.current.delete(r.id)) savedNow.add(r.id);
           if (!prev || !prev.ok || !r.ok || !prev.sig || !r.sig || prev.sig === r.sig || !bodyOf.has(r.id)) continue;
           if (own) { await dbDel(STORE_BODIES, prevBodyKey(r.id)); continue; }
           // Changed twice before you looked: compared with what you last saw.
@@ -18849,7 +18865,7 @@ function App() {
       // A card edited somewhere else has a new fingerprint: its notes, favourite,
       // flags and unsaved changes follow it (see editsFollowingCards).
       {
-        const pairs = changedFingerprints(existing, res.records);
+        const pairs = changedFingerprints(existing, res.records.filter((r) => !savedNow.has(r.id)));
         if (pairs.length) {
           const fps = new Set(working.map((c) => c.fp));
           const f = editsFollowingCards(pairs, (fp) => editsRef.current.get(fp), (fp) => fps.has(fp), Date.now());

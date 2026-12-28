@@ -1826,6 +1826,53 @@ async function main() {
       await page.keyboard.press("Escape");
     });
 
+    await step("saving one copy of a card into its file leaves the other copy its vault tags and changes", async () => {
+      // The step before leaves Dupes open.
+      const closeBtn = page.getByRole("button", { name: "Close", exact: true });
+      if (await closeBtn.count()) await closeBtn.first().click();
+      const bytes = cardPng({ name: "Tess Twin", description: "One of a pair." }, [150, 110, 60]);
+      await writeFiles(page, "Twins/One", [["Tess Twin.png", bytes]]);
+      await writeFiles(page, "Twins/Two", [["Tess Twin.png", bytes]]);
+      await page.evaluate(() => { window.__pickFolder = "Twins"; });
+      await page.getByRole("button", { name: "Folders", exact: true }).click();
+      await page.getByRole("button", { name: "+ Add folder" }).click();
+      await page.getByText(/Added Twins/).first().waitFor();
+      await page.getByRole("button", { name: "Close", exact: true }).click();
+      await page.getByPlaceholder(/^Search/).fill("Tess Twin");
+      for (let i = 0; i < 50 && (await tile("Tess Twin").count()) < 2; i++) await wait(200);
+      // The copies share one record: a vault tag and an unsaved edit on one are on both.
+      await tile("Tess Twin").click();
+      await page.getByText(/^Tags & Notes/).click();
+      const vaultBox = page.getByPlaceholder("add tag, Enter to commit").nth(1);
+      await vaultBox.fill("twin-tag");
+      await vaultBox.press("Enter");
+      await page.getByText("Fields", { exact: true }).click();
+      await page.locator("xpath=//label[normalize-space()='Description']/following::textarea[1]").fill("One of a pair, edited.");
+      await page.getByRole("button", { name: /Save to card \(\d+\)/ }).click();
+      await page.getByRole("button", { name: /Saved/ }).first().waitFor();
+      const state = () => page.evaluate(async () => {
+        const db = await new Promise((res) => { const r = indexedDB.open("rpCardVault"); r.onsuccess = () => res(r.result); });
+        const all = (s) => new Promise((res) => { const q = db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => res(q.result); });
+        const edits = await all("edits");
+        return (await all("cards")).filter((c) => c.file === "Tess Twin.png").map((c) => {
+          const e = edits.find((x) => x.fingerprint === c.fp);
+          return { dir: c.dir, fp: c.fp, tags: (e && e.vaultTags) || [], fields: (e && e.fields) || {} };
+        });
+      });
+      let twins = [];
+      for (let i = 0; i < 50; i++) { twins = await state(); if (twins.length === 2 && twins[0].fp !== twins[1].fp) break; await wait(200); }
+      await page.waitForTimeout(1500);   // the rescan after the save
+      twins = await state();
+      const saved = await Promise.all(twins.map(async (c) => (await V.parseCardBytes(await readFile(page, "Twins", c.dir + "/Tess Twin.png"), "Tess Twin.png")).data.description));
+      const si = saved.indexOf("One of a pair, edited."), ui = 1 - si;
+      t.ok(si >= 0 && saved[ui] === "One of a pair.", "only the copy saved has the edit in its file", saved);
+      t.ok(twins[si].tags.indexOf("twin-tag") >= 0 && !twins[si].fields.description, "the saved copy keeps the vault tag, with nothing left to save", JSON.stringify(twins[si]));
+      t.ok(twins[ui].tags.indexOf("twin-tag") >= 0, "the other copy keeps the vault tag too", JSON.stringify(twins[ui]));
+      t.eq(twins[ui].fields.description, "One of a pair, edited.", "and its edit, still to be saved into its own file");
+      await page.keyboard.press("Escape");
+      await page.getByPlaceholder(/^Search/).fill("");
+    });
+
     if (reloadCrashes) await step("after a reload on a real 153 browser, the notice comes up instead of a crash", async () => {
       await page.reload();
       await checkNotice(page);
