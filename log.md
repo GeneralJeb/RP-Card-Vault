@@ -2,6 +2,29 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-27 — section 5, Edits, Save to card, backups and history
+
+On `dev` at 6e0505c (#127, round 5, merged on 2026-12-27). The session's container was new, so the `../maintenance` worktree was added again and `npm ci` run.
+
+**Issues:** none open (#121 closed). **Own pull requests:** none open at the start.
+
+**Queued bug:** the Dupes mislabel. #127 didn't touch `detectDupes`, so it's unchanged. Still deferred.
+
+**Read:**
+- `effectiveField`, `editAfterSave`, `mergeEditRecords`, `versionCarryPlan`, `editsFollowingCards`, `changedFingerprints`;
+- `saveCardToFile`, `replaceCardFileBytes`, `restoreCardBackup`, `cardReplacementBytes`, `keptOnReplace`, `backupsToPrune`;
+- the page's `writeCardEdits`, `saveToCard`, `saveManyToCard`, `restoreBackup`, `replaceCard`, and the scan's changed-outside marks.
+
+**Checked, not bugs:**
+- Save to card builds from the file as it is now, refuses a file changed since the last read, verifies byte for byte and puts the original back on any mismatch. Pruning runs only after the write is verified.
+- Replace and restore back up first and read back what they wrote.
+
+**Findings:**
+- **Confirmed: saving one copy of a card took the other copy's record away.** Copies share one edit record by fingerprint. `writeCardEdits` deleted the old fingerprint's record after a save even when another copy still had it, so the unsaved copy lost its notes, favourite, rating, flags, vault tags and pending changes, and its AI answers moved. (`editsFollowingCards` already keeps the record for outside edits.) Reproduced in a browser: two copies, favourited and edited, Save to card on one; no record left for the other. Fixed in [#128](https://github.com/GeneralJeb/RP-Card-Vault/pull/128): the record and answers stay while another card uses them, and the rescan after a save no longer moves the saved card's record again. New browser step fails on `dev` (2 checks) and passes with the fix.
+- **Suspected, not reproduced:** `saveCardToFile`'s stale check uses `byteSignature`, which samples files over 320 KB, so a same-length outside edit in an unsampled part of a big card could pass it. The save still builds from the file's current card, so only a field also edited in the vault would be overwritten. Same root as the queued Dupes mislabel; not tried.
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-12-26 — section 4, Folders, moves, trash and renames; round 5 built
 
 On `dev` at 9bb845b (#126 merged on 2026-12-26).
