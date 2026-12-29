@@ -2,6 +2,30 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-28 — section 6, Tags, flags, saved views and search
+
+On `dev` at 6e0505c, unchanged.
+
+**Issues:** none open. Nothing new ticked on the proposal issues. **Own pull requests:** #128, green and conflict-free since 2026-12-28 01:05 UTC. A reminder was sent.
+
+**Queued bug:** the Dupes mislabel. `dev` hasn't changed, so it's unchanged. Still deferred.
+
+**Read:**
+- `6. TAG SYSTEM`: `normTagName`, `resolveTags`, `filterTagList`, `buildTagIndex`, `suggestTagMerges`;
+- the tag manager's alias, hide and pin actions;
+- `countedCards`, `tagIndex`, `flagCounts` and their reuse since #127 (`TAG_COUNT_FIELDS`, `keepIfSameOn`);
+- the grid's filter, saved views (`cleanFilters`, `viewFiltersFor`), `searchBlobFor` and `16. DEEP SEARCH`.
+
+**Checked, not bugs:**
+- The tag and flag counts read only `TAG_COUNT_FIELDS` plus `inTrash`, so #127's reuse can't leave them stale.
+- An alias cycle (A→B, B→A) would leave both tags apart, but the tag manager can't make one: a tag merged away is no longer listed to merge into.
+- A tag filter on a tag later merged away can still be cleared from the active-tags row.
+
+**Findings:**
+- **Confirmed: search ignored unsaved text edits.** Deep text read the file's text from the bodies cache, so after a description edit not yet saved, a word you'd added didn't find the card and a word you'd taken out still did. The quick search's `descPreview` was the file's too. Reproduced in a browser. Fixed in [#129](https://github.com/GeneralJeb/RP-Card-Vault/pull/129): `deepSearchText` searches the card with its edited fields, greetings and lorebook; the deep search runs again when text edits change; `descPreview` follows an edited description. The new browser step fails on `dev` (2 checks) and passes with the fix. #128 and #129 add browser steps at the same spot, so the second to merge will need `dev` merged in.
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-12-27 — section 5, Edits, Save to card, backups and history
 
 On `dev` at 6e0505c (#127, round 5, merged on 2026-12-27). The session's container was new, so the `../maintenance` worktree was added again and `npm ci` run.
