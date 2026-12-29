@@ -2268,6 +2268,8 @@ function buildRecord(c, e, env) {
     name: nameOv || c.name,
     creator: ownField("creator") ? e.fields.creator : c.creator,
     version: ownField("character_version") ? e.fields.character_version : c.version,
+    // Search reads it: the description as shown, an unsaved edit included.
+    descPreview: ownField("description") ? String(e.fields.description || "").slice(0, 400) : c.descPreview,
     favorite: !!(e && e.favorite),
     rating: (e && e.rating) || 0,
     notes: (e && e.notes) || "",
@@ -4116,6 +4118,27 @@ function effectiveLorebook(body, edit) {
     return Object.assign({}, b, { entries: b.entries.map((e, i) => (e && typeof e.idx === "number" ? e : Object.assign({}, e, { idx: i }))) });
   }
   return b;
+}
+
+/**
+ * The text Deep text searches in a card, lower-cased: the card as the vault
+ * shows it, with changes not yet saved into the file (fields, greetings,
+ * lorebook) in place of the file's own text.
+ */
+function deepSearchText(body, edit) {
+  const b = body || {};
+  const f = (k) => effectiveField(b, edit, k);
+  const greets = edit && Array.isArray(edit.greetings) ? edit.greetings : (b.alternate_greetings || []);
+  let hay = [
+    f("description"), f("personality"), f("scenario"), f("first_mes"), f("mes_example"),
+    f("system_prompt"), f("post_history_instructions"), f("creator_notes"),
+    greets.join(" "),
+  ].join(" ");
+  const book = effectiveLorebook(b, edit);
+  if (book && Array.isArray(book.entries)) {
+    for (const e of book.entries) if (e) hay += " " + (Array.isArray(e.keys) ? e.keys.join(" ") : String(e.keys || "")) + " " + String(e.content || "");
+  }
+  return hay.toLowerCase();
 }
 
 /** A lorebook entry with every field the vault models, filled in. */
@@ -17897,7 +17920,12 @@ function SettingsModal({ scrollTo, storageKept, settings, onSave, onClose, onToa
    16. DEEP SEARCH
    ════════════════════════════════════════════ */
 
-async function searchBodies(query) {
+/**
+ * The ids of the cards whose text holds every word of `query`. `editFor(id)`
+ * gives a card's edit record, so a card is searched as the vault shows it
+ * (deepSearchText), unsaved changes included.
+ */
+async function searchBodies(query, editFor) {
   const needle = String(query || "").toLowerCase().trim();
   if (!needle) return null;
   const terms = needle.split(/\s+/).filter(Boolean);
@@ -17909,16 +17937,7 @@ async function searchBodies(query) {
     req.onsuccess = () => {
       const c = req.result;
       if (!c) return;
-      const v = c.value || {};
-      let hay = [
-        v.description, v.personality, v.scenario, v.first_mes, v.mes_example,
-        v.system_prompt, v.post_history_instructions, v.creator_notes,
-        (v.alternate_greetings || []).join(" "),
-      ].join(" ");
-      if (v.lorebook && v.lorebook.entries) {
-        for (const e of v.lorebook.entries) hay += " " + e.keys.join(" ") + " " + e.content;
-      }
-      hay = hay.toLowerCase();
+      const hay = deepSearchText(c.value, editFor ? editFor(c.key) : null);
       let all = true;
       for (const t of terms) if (hay.indexOf(t) < 0) { all = false; break; }
       if (all) ids.push(c.key);
@@ -18231,16 +18250,26 @@ function App() {
   }, [records]);
 
   /* ---- deep search ---- */
+  // Deep text searches cards as they're shown, unsaved changes included, so it
+  // runs again when a card's text is edited (not for a note or a rating).
+  const deepEditsRef = useRef(null);
+  const deepEdits = useMemo(() => {
+    const next = [];
+    for (const r of records) if (r.edited) { const e = editsMap.get(r.fp); next.push(e.fields, e.greetings, e.lorebook); }
+    return (deepEditsRef.current = sameShallow(deepEditsRef.current, next) ? deepEditsRef.current : next);
+  }, [records, editsMap]);
+  const deepEditFor = useRef(null);
+  deepEditFor.current = (id) => { const r = recById.get(id); return r ? editsMap.get(r.fp) : null; };
   useEffect(() => {
     if (!filters.deep || !filters.q.trim()) { setDeepHits(null); return; }
     let dead = false;
     setDeepBusy(true);
     const q = filters.q;
     const t = setTimeout(() => {
-      searchBodies(q).then((ids) => { if (!dead) { setDeepHits(ids ? { q, ids } : null); setDeepBusy(false); } });
+      searchBodies(q, (id) => deepEditFor.current(id)).then((ids) => { if (!dead) { setDeepHits(ids ? { q, ids } : null); setDeepBusy(false); } });
     }, 320);
     return () => { dead = true; clearTimeout(t); setDeepBusy(false); };
-  }, [filters.deep, filters.q]);
+  }, [filters.deep, filters.q, deepEdits]);
 
   // Hits found for an earlier query don't count for this one: typing on
   // waits out the pause before the next search, and in the meantime the

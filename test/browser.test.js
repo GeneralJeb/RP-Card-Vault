@@ -1826,6 +1826,43 @@ async function main() {
       await page.keyboard.press("Escape");
     });
 
+    await step("Deep text finds a card by its edited text, not the text the edit replaced", async () => {
+      // The step before leaves Dupes open.
+      const closeBtn = page.getByRole("button", { name: "Close", exact: true });
+      if (await closeBtn.count()) await closeBtn.first().click();
+      await writeFiles(page, "Zeb", [["Zoe Zebra.png", cardPng({ name: "Zoe Zebra", description: "Rides an old mule to market." }, [200, 200, 200])]]);
+      await page.evaluate(() => { window.__pickFolder = "Zeb"; });
+      await page.getByRole("button", { name: "Folders", exact: true }).click();
+      await page.getByRole("button", { name: "+ Add folder" }).click();
+      await page.getByText(/Added Zeb/).first().waitFor();
+      await page.getByRole("button", { name: "Close", exact: true }).click();
+      const box = page.getByPlaceholder(/^Search/);
+      await box.fill("Zoe Zebra");
+      await tile("Zoe Zebra").click();
+      await page.getByText("Fields", { exact: true }).click();
+      const desc = page.locator("xpath=//label[normalize-space()='Description']/following::textarea[1]");
+      await desc.fill("Rides a striped quagga to market.");   // not saved into the file
+      await page.keyboard.press("Escape");
+      await page.getByText("Deep text").first().click();
+      const found = async (word) => {
+        await box.fill(word);
+        await page.getByText(/deep hits$/).first().waitFor();
+        await wait(700);   // past the pause before a deep search, and the search itself
+        return tile("Zoe Zebra").count();
+      };
+      t.eq(await found("quagga"), 1, "a word only in the unsaved description finds the card");
+      t.eq(await found("mule"), 0, "a word the edit took out doesn't");
+      // Edited back to the file's text, the card is found by it again.
+      await box.fill("Zoe Zebra");
+      await tile("Zoe Zebra").click();
+      await page.getByText("Fields", { exact: true }).click();
+      await desc.fill("Rides an old mule to market.");
+      await page.keyboard.press("Escape");
+      t.eq(await found("mule"), 1, "put back, the old word finds it again");
+      await page.getByText("Deep text").first().click();
+      await box.fill("");
+    });
+
     if (reloadCrashes) await step("after a reload on a real 153 browser, the notice comes up instead of a crash", async () => {
       await page.reload();
       await checkNotice(page);

@@ -26,6 +26,7 @@ const { mod: V } = loadPureRegion([
   "vaultDataBackupNames", "vaultDataBackupDate", "vaultDataWeight", "backupOutweighs",
   "editsFollowingCards", "changedFingerprints", "mergeEditRecords", "editHolds",
   "probeReads", "keepStorage",
+  "deepSearchText", "buildRecord",
   "cleanFilters", "sameFilters", "sanitizeSavedViews", "savedViewsWith", "viewFiltersFor", "suggestViewName", "SAVED_VIEWS_MAX", "DEFAULT_SETTINGS",
 ], { indexedDB, IDBKeyRange });
 
@@ -275,6 +276,31 @@ async function main() {
     t.ok(V.trashShown({ flags: {}, dirs: ["r::_vault trash"] }, settings) && !V.trashShown({ flags: {}, dirs: ["r::people"] }, settings),
       "and so it does while the trash folder is the one picked, not another");
     t.eq(count(V.countedCards(all, off, settings), "sea"), 1, "tags on cards that aren't trashed are counted as before");
+  }
+
+  console.log("\nsearch finds a card by the text it shows, unsaved changes included");
+  {
+    const body = {
+      description: "Rides an old mule.", first_mes: "Hello there.", alternate_greetings: ["Good morning."],
+      lorebook: { entries: [{ keys: ["mule"], content: "A stubborn animal." }] },
+    };
+    const edit = {
+      fields: { description: "Rides a zebra." }, greetings: ["Good evening."],
+      lorebook: { entries: [{ idx: 0, keys: ["zebra"], content: "A striped animal." }] },
+    };
+    const has = (text, word) => text.indexOf(word) >= 0;
+    const file = V.deepSearchText(body, null);
+    t.ok(has(file, "mule") && has(file, "good morning") && has(file, "stubborn") && has(file, "hello"), "with no edits, Deep text searches the file's text");
+    const shown = V.deepSearchText(body, edit);
+    t.ok(has(shown, "zebra") && has(shown, "good evening") && has(shown, "striped"), "with edits, it finds the edited description, greetings and lorebook");
+    t.ok(!has(shown, "mule") && !has(shown, "good morning") && !has(shown, "stubborn"), "and no longer finds the text they replaced");
+    t.ok(has(shown, "hello"), "a field that wasn't edited is still the file's");
+    t.ok(has(V.deepSearchText({ lorebook: { entries: [null, { content: "No keys here." }] } }, null), "no keys"), "a lorebook entry with no keys doesn't stop the search");
+    const env = { inTrash: () => false, isPrivate: () => false, keptPrivate: new Set(), sendDest: null };
+    const card = { id: "r:a.png", rootId: "r", dir: "", fp: "f", name: "Ann", tags: [], descPreview: "Rides an old mule." };
+    t.ok(has(V.buildRecord(card, null, env).search, "mule"), "the quick search reads the file's description");
+    const rec = V.buildRecord(card, { fields: { description: "Rides a zebra." } }, env);
+    t.ok(has(rec.search, "zebra") && !has(rec.search, "mule"), "and the edited one once it's edited", rec.search);
   }
 
   t.done();
