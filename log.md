@@ -2,6 +2,31 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-29 — section 7, AI prompts and the ✦ AI tab
+
+On `dev` at 6e0505c, unchanged.
+
+**Issues:** none open. Nothing new ticked on the proposal issues. **Own pull requests:**
+- #128: green and conflict-free, waiting over a day. A reminder was sent.
+- #129: every check green but the Mac job, cancelled after 15 minutes with no runner (0 steps). Re-run once; it's queued.
+
+**Queued bug:** the Dupes mislabel. `dev` hasn't changed, so it's unchanged. Still deferred.
+
+**Read:**
+- `interpretAiResult`, `proposalOf`, `mergeProposal`, `proposalWithout`, `proposalAcceptPatch` and the stale checks (`proposalFieldIsStale`, `proposalGreetingsIsStale`, `basisIsStale`);
+- `buildCardContext`, `buildFieldContext`, `aiBuildRequest`, `aiSentSummary`;
+- the page's `runAi` (where an answer lands if the card was saved meanwhile) and the ✦ AI tab's run and re-propose.
+
+**Checked, not bugs:**
+- A rewrite answered after the card was saved goes to the card's new fingerprint and shows as out of date (its base is the old text).
+- Re-proposing a cached answer keeps its original base, so it can't overwrite newer text.
+- `{{tags}}` includes vault-only tags, as the panel's hint says.
+
+**Findings:**
+- **Confirmed: accepting tag changes that brought a card's tags back to the file's left a phantom change.** `proposalAcceptPatch` always set `edit.tags`, so taking off a hand-added tag through a suggestion left "Save to card (1)" and a place under Unsaved edits with nothing to write. Reproduced with the page's own functions in Node. Fixed in [#130](https://github.com/GeneralJeb/RP-Card-Vault/pull/130) through `tagsPatch`, as hand edits do. Two new ai-pure checks fail on `dev` and pass with the fix.
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-12-28 — section 6, Tags, flags, saved views and search
 
 On `dev` at 6e0505c, unchanged.
