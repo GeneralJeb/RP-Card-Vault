@@ -21,7 +21,7 @@ const { mod: V } = loadPureRegion([
   "parseAiJson", "parseCritique", "parseTagSuggestions", "parseRewrite", "aiMacrosIn",
   "aiNoteId", "makeAiNote", "pickAiNote", "aiHash",
   "emptyProposal", "proposalOf", "proposalCount", "mergeProposal", "proposalWithout",
-  "proposalAcceptPatch", "proposalFieldIsStale", "AI_PROPOSAL_KINDS", "AI_TIGHTEN_FIELDS",
+  "proposalAcceptPatch", "isEdited", "proposalFieldIsStale", "AI_PROPOSAL_KINDS", "AI_TIGHTEN_FIELDS",
   "aiBulkSummary", "aiSentEntry", "aiSentHeader", "aiSentShowing", "aiSentAdd", "aiSentHeaderOnly", "aiRunDuration", "aiBulkPlan", "aiBulkPlanText", "aiNoteTokens", "effectiveField", "effectiveTags", "vaultTagsOf", "flagsOf", "flagDef", "addFlagEntries", "flagGroups", "isLoopbackAddress", "aiAddressWarning", "aiRoomChars", "aiFitWarning", "normalizeAiBase", "originOfUrl",
   "AI_PROMPT_RULES_DEFAULT", "aiAllActions", "aiTagExclusions", "aiTagVocabulary", "aiKnownTagsText", "buildTagIndex", "filterTagList",
   "resolveTags", "suggestTagMerges", "aiCleanTag", "aiSentSummary", "aiActionDef",
@@ -680,6 +680,11 @@ console.log("\nthe chat agent's other suggestions");
   t.eq(V.proposalWithout(p, "cardTags", "*").cardTags, null, "Reject all clears it");
   const accepted = V.proposalAcceptPatch({ tags: ["b", "keep"], aiProposal: p }, BODY, "cardTags", "*");
   t.eq(accepted.tags, ["keep", "a", "c"], "Accept is the only way to the card's tags: into the vault edits, applied to the tags as they are");
+  // A tag you added by hand, and the suggestion to take it off again: accepted, the card's tags are the file's again.
+  const back = V.mergeProposal(undefined, "cardTags", { add: [], remove: ["foo"] }, { by: "agent" });
+  const undone = V.proposalAcceptPatch({ fields: {}, tags: ["fantasy", "elf", "foo"], aiProposal: back }, { tags: ["fantasy", "elf"] }, "cardTags", "*");
+  t.eq(undone.tags, null, "accepting changes that bring the tags back to the file's own leaves no tag edit", undone.tags);
+  t.ok(!V.isEdited(Object.assign({ fields: {} }, undone)), "so there's nothing left to save");
 
   let n = V.mergeProposal(undefined, "noteAdd", ["one"], {});
   n = V.mergeProposal(n, "noteAdd", ["two"], {});
