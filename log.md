@@ -2,6 +2,31 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-30 — section 8, The agent chat
+
+On `dev` at 6e0505c, unchanged.
+
+**Issues:** none open. Nothing new ticked on the proposal issues. **Own pull requests:**
+- #128 and #130: green and conflict-free, waiting a day or more. A reminder was sent.
+- #129: green except the Mac job, cancelled for want of a runner on the first run and on the one re-run (2026-12-30). The owner was told it waits only on that.
+
+**Queued bug:** the Dupes mislabel. `dev` hasn't changed, so it's unchanged. Still deferred.
+
+**Read:**
+- `AGENT_TOOL_IMPL`: `list_cards`, `grep_cards`, `read_card`, `list_duplicates`, `inspect_card`, `read_proposals`, `propose_flag_removal`, `edit_card_text`, `rewrite_card_text`;
+- `agentMatchCards`, `agentFindCard`, `agentChangeCard`, `agentBulkTagChanges`.
+
+**Checked, not bugs:**
+- Private cards are left out of `list_cards`, `grep_cards` and similar groups; `agentFindCard` refuses them by id; a duplicate group shows a private member only as "a private card".
+- Every text change goes through the read check (`agentCheckRead`) and lands in Proposed changes; Read-only mode refuses it.
+- A bulk tag change that brings card tags back to the file's stores no edit.
+
+**Noted, for the owner (design, not changed):** the same card in a private folder and in an ordinary one shares one edit record (by fingerprint). So the agent, working on the ordinary copy, sees notes typed on the private copy (`inspect_card`), and its proposals show on the private copy too. The card text itself is already outside the private folder, so whether vault notes on it should count as private is the owner's call.
+
+**Findings:** nothing found.
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-12-29 — section 7, AI prompts and the ✦ AI tab
 
 On `dev` at 6e0505c, unchanged.
