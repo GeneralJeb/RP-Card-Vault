@@ -1,7 +1,7 @@
 {
   "nextSection": 10,
   "sectionCount": 14,
-  "debateRound": 5,
+  "debateRound": 6,
   "proposalIssues": [
     {
       "round": 1,
@@ -22,6 +22,10 @@
     {
       "round": 5,
       "number": 121
+    },
+    {
+      "round": 6,
+      "number": 131
     }
   ],
   "lastRun": "2026-12-31",
