@@ -2,6 +2,26 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2026-12-31 — section 9, The local server: AI relay, destinations and workspace
+
+On `dev` at 6e0505c, unchanged. `serve.js` hasn't changed since section 9 was read in full on 2026-12-18.
+
+**Issues:** none open. Nothing new ticked on the proposal issues. **Own pull requests:**
+- #128 and #130: green and conflict-free. A reminder was sent.
+- #129: still waiting only on its Mac job (no runner twice); the owner has been told.
+
+**Queued bug:** the Dupes mislabel. `dev` hasn't changed, so it's unchanged. Still deferred.
+
+**Read:** the agent workspace routes again (`wsResolve`, `wsWritable`, `wsNeedVer`, `wsWriteFile`, `wsRoute`'s list, read, write and delete), since the rest of the section is unchanged from the 12-18 reading. The section's three suites pass (114, 92 and 67 checks).
+
+**Checked, not bugs:**
+- A path is refused if it's absolute, has `..`, a colon, a Windows device name or a trailing dot or space, or if its nearest existing part resolves outside the folder.
+- Only text extensions can be written; a change needs the `ver` it was read at; writes go through a temporary file.
+
+**Findings:** nothing found.
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-12-30 — section 8, The agent chat
 
 On `dev` at 6e0505c, unchanged.
