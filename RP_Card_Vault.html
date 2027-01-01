@@ -7047,7 +7047,8 @@ function proposalAcceptPatch(edit, body, bucket, key) {
     const now = (edit && Array.isArray(edit.tags)) ? edit.tags : ((body && body.tags) || []);
     const hit = (list, t) => list.some((x) => normTagName(x) === normTagName(t));
     const kept = now.filter((t) => !hit(remove, t));
-    return { tags: kept.concat(add.filter((t) => !hit(kept, t))), aiProposal: without };
+    // Back to the file's own list, it's no edit at all (tagsPatch), as when you take a tag off by hand.
+    return Object.assign(tagsPatch((body && body.tags) || [], kept.concat(add.filter((t) => !hit(kept, t)))), { aiProposal: without });
   }
   if (bucket === "noteAdd") {
     const wanted = key === "*" ? p.noteAdd : p.noteAdd.filter((n, i) => String(i) === String(key));
