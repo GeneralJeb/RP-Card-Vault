@@ -94,7 +94,7 @@ console.log("\nanything keyed by fingerprint moves when the fingerprint moves");
 {
   const fnBody = (name) => { const at = script.slice(script.indexOf("const " + name + " = useCallback")); return at.slice(0, at.indexOf("\n  }, [")); };
   const writer = fnBody("writeCardEdits");
-  t.ok(writer.indexOf("migrateAiNotes(rec.fp, newFp)") >= 0,
+  t.ok(writer.indexOf("migrateAiNotes(rec.fp, newFp, oldInUse)") >= 0,
     "writing a card's edits migrates aiNotes to the new fingerprint");
   t.ok(writer.indexOf("dbDel(STORE_EDITS, rec.fp)") >= 0,
     "and still migrates the edit record itself");
