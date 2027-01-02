@@ -3599,6 +3599,33 @@ function defaultKeeper(items, roots) {
 }
 
 /**
+ * The two copies a comparison opens on: the card you're comparing from on the
+ * left, the copy you picked on the right. Picking the card you're already on
+ * puts the newest of the others on the right. Null for a group of one.
+ */
+function comparePairFor(items, baseId, pickedId) {
+  const list = items || [];
+  if (list.length < 2) return null;
+  const has = (id) => list.some((r) => r.id === id);
+  const leftId = has(baseId) ? baseId : list[0].id;
+  if (pickedId !== leftId && has(pickedId)) return { leftId, rightId: pickedId };
+  const newest = list.filter((r) => r.id !== leftId).sort((a, b) => (b.mtime || 0) - (a.mtime || 0))[0];
+  return { leftId, rightId: newest.id };
+}
+
+/**
+ * Where to scroll the card grid so the card at `index` is in view, or null
+ * when it already is. `pad` is the grid's own top padding; a card out of view
+ * comes to about the middle of the grid.
+ */
+function gridScrollToReveal(index, cols, rowH, top, viewH, pad) {
+  if (!(index >= 0) || !(cols > 0) || !(rowH > 0)) return null;
+  const y = (pad || 0) + Math.floor(index / cols) * rowH;
+  if (y >= top && y + rowH <= top + viewH) return null;
+  return Math.max(0, Math.round(y - Math.max(0, (viewH - rowH) / 2)));
+}
+
+/**
  * Which of `others` really are byte-for-byte copies of `keeper`. Exact
  * duplicate groups are found by byteSignature, which samples big files, so a
  * different version of a large card can sit in one; it goes in `differ` and
@@ -11655,7 +11682,7 @@ function CardTile({ rec, tileW, selected, focused, isDupe, commonSpec, onClick, 
 
 function CardRow({ rec, selected, isDupe, onClick, onDouble, onContext, rootName, onDragStart, onDragEnd, draggable, onMouseEnter }) {
   return (
-    <div className="cardTile no-sel" onClick={onClick} onDoubleClick={onDouble} onContextMenu={onContext}
+    <div className="cardTile no-sel" data-card-id={rec.id} onClick={onClick} onDoubleClick={onDouble} onContextMenu={onContext}
       draggable={draggable} onDragStart={onDragStart} onDragEnd={onDragEnd} onMouseEnter={onMouseEnter}
       style={{
         display: "flex", alignItems: "center", gap: 10, padding: "6px 10px",
@@ -14966,7 +14993,7 @@ function LorebookEditor({ body, edit, onPatchEdit }) {
   );
 }
 
-function Inspector({ history, sendStatus, rec, roots, edit, tagIndex, onPatchEdit, onClose, onToast, dupeGroup, onJumpTo, onSaveToCard, onOpenFlag, ai, aiRelay, onRunAi, onClearAiNotes, onOpenAiSettings, onSaveAi, onDuplicate, writeBlock, onPlay }) {
+function Inspector({ history, sendStatus, rec, roots, edit, tagIndex, onPatchEdit, onClose, onToast, dupeGroup, onJumpTo, onCompareCopy, onSaveToCard, onOpenFlag, ai, aiRelay, onRunAi, onClearAiNotes, onOpenAiSettings, onSaveAi, onDuplicate, writeBlock, onPlay }) {
   const [tab, setTab] = useState("overview");
   const [body, setBody] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -15260,16 +15287,19 @@ function Inspector({ history, sendStatus, rec, roots, edit, tagIndex, onPatchEdi
               </div>
             ) : null}
 
-            {dupeGroup && dupeGroup.length > 1 ? (
+            {dupeGroup && dupeGroup.items.length > 1 ? (
               <div style={{ marginBottom: 14 }}>
-                <label style={tinyLabel}>Other copies of this card ({dupeGroup.length - 1})</label>
-                {dupeGroup.filter((r) => r.id !== rec.id).map((r) => (
-                  <div key={r.id} onClick={() => onJumpTo(r.id)} className="tagRow" style={{
-                    padding: "4px 6px", cursor: "pointer", borderRadius: 3,
-                    fontSize: 11, fontFamily: "'JetBrains Mono', monospace",
-                    color: "var(--text-secondary)", wordBreak: "break-all",
-                  }}>
-                    {(roots.find((x) => x.id === r.rootId) || {}).name || "?"} / {r.rel}
+                <label style={tinyLabel}>Other copies of this card ({dupeGroup.items.length - 1})</label>
+                {dupeGroup.items.filter((r) => r.id !== rec.id).map((r) => (
+                  <div key={r.id} className="tagRow" style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 6px", borderRadius: 3 }}>
+                    <span onClick={() => onCompareCopy(r.id)} title="Compare side by side: this card on the left, that copy on the right" style={{
+                      flex: 1, minWidth: 0, cursor: "pointer",
+                      fontSize: 11, fontFamily: "'JetBrains Mono', monospace",
+                      color: "var(--text-secondary)", wordBreak: "break-all",
+                    }}>
+                      {(roots.find((x) => x.id === r.rootId) || {}).name || "?"} / {r.rel}
+                    </span>
+                    <SmallBtn color="muted" onClick={() => onJumpTo(r.id)} title="Go to that copy in the grid">open</SmallBtn>
                   </div>
                 ))}
               </div>
@@ -16105,6 +16135,8 @@ function DupesModal({ folderRoles, similar, onFindSimilar, dupes, roots, onClose
   const keeperOf = (g) => keepers[g.kind + g.key] || (defaultKeeper(g.items, roots) || {}).id;
   // How many of a group's copies clearing it would touch: not the keeper, an imported copy, or one in a Reference folder.
   const clearableIn = (g) => { const k = keeperOf(g); return g.items.filter((it) => it.id !== k && !cardFileLock(it, roots, folderRoles)).length; };
+  // What a copy is compared against: the one marked KEEP, or on tabs with no keeping, the newest.
+  const baseOf = (g) => isDismissedTab ? g.items.slice().sort((a, b) => b.mtime - a.mtime)[0].id : keeperOf(g);
   const setKeeper = (g, id) => setKeepers(Object.assign({}, keepers, { [g.kind + g.key]: id }));
 
   // What "trash/delete redundant" would actually touch on the current tab.
@@ -16220,7 +16252,7 @@ function DupesModal({ folderRoles, similar, onFindSimilar, dupes, roots, onClose
               : isDismissedTab ? <Pill color="green">{TAB_INFO[kindOf(g)] ? TAB_INFO[kindOf(g)].label : g.kind}</Pill> : null}
             <span style={{ marginLeft: "auto", display: "flex", gap: 5 }}>
               {g.items.length > 1 ? (
-                <SmallBtn color="cyan" onClick={() => onCompare(g)} title="See exactly how these copies differ">
+                <SmallBtn color="cyan" onClick={() => { const p = comparePairFor(g.items, baseOf(g)); onCompare(g, p.leftId, p.rightId); }} title="See exactly how these copies differ">
                   ⧉ compare
                 </SmallBtn>
               ) : null}
@@ -16260,7 +16292,8 @@ function DupesModal({ folderRoles, similar, onFindSimilar, dupes, roots, onClose
                 ) : null}
                 {ro ? <Pill color="cyan" title="Read-only import — never touched">RO</Pill> : null}
                 <Pill color={i === 0 ? "green" : "muted"}>{i === 0 ? "newest" : "#" + (i + 1)}</Pill>
-                <span onClick={() => { onJumpTo(r.id); onClose(); }}
+                <span onClick={() => { const p = comparePairFor(g.items, baseOf(g), r.id); onCompare(g, p.leftId, p.rightId); }}
+                  title={"Compare side by side: " + (isDismissedTab ? "the newest" : "the copy marked KEEP") + " on the left, this one on the right"}
                   style={Object.assign({}, monoTiny, {
                     flex: 1, color: "var(--text-secondary)", overflow: "hidden", cursor: "pointer",
                     textOverflow: "ellipsis", whiteSpace: "nowrap",
@@ -16268,6 +16301,7 @@ function DupesModal({ folderRoles, similar, onFindSimilar, dupes, roots, onClose
                 {r.version ? <Pill color="warm">v{r.version}</Pill> : null}
                 <Pill color="muted">{fmtBytes(r.size)}</Pill>
                 <Pill color="muted">{fmtDateShort(r.mtime)}</Pill>
+                <SmallBtn color="muted" onClick={() => { onJumpTo(r.id); onClose(); }} title="Go to this copy in the grid">open</SmallBtn>
               </div>
             );
           })}
@@ -16314,10 +16348,11 @@ function DiffText({ parts, side }) {
 }
 
 /** Side-by-side comparison of two cards from a duplicate group. */
-function CompareModal({ group, roots, onClose, onJumpTo, onSetKeeper, onTrash, onToast }) {
+function CompareModal({ group, leftId, rightId, roots, onClose, onJumpTo, onSetKeeper, onTrash, onToast }) {
   const items = group.items;
-  const [aId, setAId] = useState(items[0].id);
-  const [bId, setBId] = useState((items[1] || items[0]).id);
+  const has = (id) => items.some((r) => r.id === id);
+  const [aId, setAId] = useState(has(leftId) ? leftId : items[0].id);
+  const [bId, setBId] = useState(has(rightId) ? rightId : (items[1] || items[0]).id);
   const [bodies, setBodies] = useState({});
   const [loading, setLoading] = useState(true);
   const [onlyDiffs, setOnlyDiffs] = useState(true);
@@ -20833,10 +20868,28 @@ function App() {
   const focusDupeGroup = useMemo(() => {
     if (!focusRec) return null;
     for (const g of dupes.exact.concat(dupes.content)) {
-      if (g.items.some((r) => r.id === focusRec.id)) return g.items;
+      if (g.items.some((r) => r.id === focusRec.id)) return g;
     }
     return null;
   }, [focusRec, dupes]);
+
+  // Going to a card from elsewhere (Dupes, a comparison, another copy) opens it
+  // and scrolls the grid or list to it, when the current filters show it.
+  const [revealId, setRevealId] = useState(null);
+  const jumpTo = (id) => { setFocusId(id); setSelection(new Set([id])); setRevealId(id); };
+  useEffect(() => {
+    if (!revealId || !gridEl) return;
+    setRevealId(null);
+    const idx = filtered.findIndex((r) => r.id === revealId);
+    if (idx < 0) return;
+    if (settings.viewMode === "list") {
+      const row = gridEl.querySelector('[data-card-id="' + String(revealId).replace(/["\\]/g, "\\$&") + '"]');
+      if (row && row.scrollIntoView) row.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    const to = gridScrollToReveal(idx, vg.cols, vg.rowH, gridEl.scrollTop, gridEl.clientHeight, 12);
+    if (to !== null) gridEl.scrollTop = to;
+  }, [revealId, gridEl, filtered, settings.viewMode, vg.cols, vg.rowH]);
 
   const totalTokens = useMemo(() => filtered.reduce((a, r) => a + r.tokensCore, 0), [filtered]);
   const moveTargets = useMemo(
@@ -21307,10 +21360,11 @@ function App() {
                 history={cardHistoryFor(focusRec)}
                 sendStatus={(settings.destinations || []).map((d) => Object.assign({ id: d.id, name: d.name }, destinationStatus(focusRec, focusEdit, d, destFolderIndex(d))))}
                 dupeGroup={focusDupeGroup}
+                onCompareCopy={(id) => setCompare(Object.assign({ group: focusDupeGroup }, comparePairFor(focusDupeGroup.items, focusRec.id, id)))}
                 onSaveToCard={() => saveToCard(focusRec)} onPlay={playPicture}
                 writeBlock={referenceFolderError(roots.find((r) => r.id === focusRec.rootId), focusRec.dir, folderRoles)}
                 onOpenFlag={(key, note, index) => setFlagModal({ ids: [focusRec.id], key, note, index })}
-                onJumpTo={(id) => { setFocusId(id); setSelection(new Set([id])); }}
+                onJumpTo={jumpTo}
                 onPatchEdit={(p) => patchEdit(focusRec.fp, p)}
                 ai={aiSettings} aiRelay={aiRelay} onRunAi={runAi} onClearAiNotes={clearAiNotes}
                 onOpenAiSettings={() => setModal("ai")} onSaveAi={patchAiSettings} onDuplicate={() => duplicateCard(focusRec)}
@@ -21349,12 +21403,12 @@ function App() {
           similar={similar} onFindSimilar={findSimilar}
           onSelectIds={(ids) => setSelection(new Set(ids))}
           onResolve={resolveDupeGroups}
-          onCompare={(g) => setCompare(g)}
+          onCompare={(g, leftId, rightId) => setCompare({ group: g, leftId, rightId })}
           externalKeepers={dupeKeepers}
           onDismiss={(kind, key) => setDupeVerdict(kind, key, true)}
           onRestore={(kind, key) => setDupeVerdict(kind, key, false)}
           onToast={showToast}
-          onJumpTo={(id) => { setFocusId(id); setSelection(new Set([id])); }} />
+          onJumpTo={jumpTo} />
       ) : null}
 
       {modal === "bulkTag" ? (
@@ -21372,8 +21426,9 @@ function App() {
       ) : null}
 
       {compare ? (
-        <CompareModal group={compare} roots={roots} onClose={() => setCompare(null)}
-          onJumpTo={(id) => { setFocusId(id); setSelection(new Set([id])); setModal(null); }}
+        <CompareModal key={compare.group.kind + compare.group.key + "|" + (compare.leftId || "") + "|" + (compare.rightId || "")}
+          group={compare.group} leftId={compare.leftId} rightId={compare.rightId} roots={roots} onClose={() => setCompare(null)}
+          onJumpTo={(id) => { jumpTo(id); setModal(null); }}
           onSetKeeper={(g, id) => setDupeKeeper(g.kind + g.key, id)}
           onTrash={(ids) => trashCards(ids)}
           onToast={showToast} />
