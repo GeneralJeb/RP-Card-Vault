@@ -1799,7 +1799,7 @@ async function main() {
       };
       // The older one: give it a vault-only tag, from the group's own row.
       await openDrift();
-      await page.getByText("Drift / Vera old.png", { exact: true }).click();
+      await page.locator(".tagRow").filter({ hasText: "Drift / Vera old.png" }).getByRole("button", { name: "open", exact: true }).click();
       await page.getByText(/^Tags & Notes/).click();
       const vaultBox = page.getByPlaceholder("add tag, Enter to commit").nth(1);
       await vaultBox.fill("from-the-draft");
@@ -1869,6 +1869,53 @@ async function main() {
       t.ok(twins[si].tags.indexOf("twin-tag") >= 0 && !twins[si].fields.description, "the saved copy keeps the vault tag, with nothing left to save", JSON.stringify(twins[si]));
       t.ok(twins[ui].tags.indexOf("twin-tag") >= 0, "the other copy keeps the vault tag too", JSON.stringify(twins[ui]));
       t.eq(twins[ui].fields.description, "One of a pair, edited.", "and its edit, still to be saved into its own file");
+      await page.keyboard.press("Escape");
+      await page.getByPlaceholder(/^Search/).fill("");
+    });
+
+    await step("clicking another copy of a card compares the two side by side, the card you're on at the left", async () => {
+      const closeBtn = page.getByRole("button", { name: "Close", exact: true });
+      if (await closeBtn.count()) await closeBtn.first().click();
+      const bytes = cardPng({ name: "Cleo Copy", description: "Said twice, the same way." }, [90, 160, 120]);
+      await writeFiles(page, "Cleo/One", [["Cleo Copy.png", bytes]]);
+      await writeFiles(page, "Cleo/Two", [["Cleo Copy.png", bytes]]);
+      await page.evaluate(() => { window.__pickFolder = "Cleo"; });
+      await page.getByRole("button", { name: "Folders", exact: true }).click();
+      await page.getByRole("button", { name: "+ Add folder" }).click();
+      await page.getByText(/Added Cleo/).first().waitFor();
+      await page.getByRole("button", { name: "Close", exact: true }).click();
+      await page.getByPlaceholder(/^Search/).fill("Cleo Copy");
+      for (let i = 0; i < 50 && (await tile("Cleo Copy").count()) < 2; i++) await wait(200);
+      const paths = ["Cleo / One/Cleo Copy.png", "Cleo / Two/Cleo Copy.png"];
+      const side = (label) => page.locator("xpath=//label[normalize-space()='" + label + "']/following::select[1]")
+        .evaluate((s) => s.options[s.selectedIndex].text);
+      await tile("Cleo Copy").click();
+      const otherRow = page.locator(".tagRow").filter({ hasText: /^Cleo \/ (One|Two)\/Cleo Copy\.png/ });
+      await otherRow.first().waitFor();
+      const otherText = (await otherRow.first().innerText()).trim();
+      const other = paths.find((x) => otherText.startsWith(x.slice(0, 10)));
+      const here = paths.find((x) => x !== other);
+      await otherRow.first().getByText(other, { exact: true }).click();
+      await page.getByText("Compare copies").first().waitFor();
+      t.eq(await side("Left copy"), here, "the card you're on is on the left");
+      t.eq(await side("Right copy"), other, "and the copy you clicked on the right");
+      await page.getByRole("button", { name: "Open right", exact: true }).click();
+      await wait(300);
+      t.eq(await page.getByText("Compare copies").count(), 0, "Open right closes the comparison");
+      t.ok(await page.locator(".tagRow").filter({ hasText: here }).count() > 0, "and opens the right-hand copy, which lists the first as its other copy");
+      // From Dupes, a copy's row compares it with the one marked KEEP.
+      await page.getByRole("button", { name: /^Dupes/ }).click();
+      await page.getByRole("button", { name: /^Exact copies \(/ }).click();
+      const keepRow = page.locator(".tagRow").filter({ hasText: /KEEP/ }).filter({ hasText: /Cleo \/ (One|Two)\// });
+      const keptText = ((await keepRow.innerText()).match(/Cleo \/ (One|Two)/) || [""])[0];
+      const kept = paths.find((x) => x.slice(0, 10) === keptText);
+      const spare = paths.find((x) => x !== kept);
+      await page.getByText(spare, { exact: true }).click();
+      await page.getByText("Compare copies").first().waitFor();
+      t.eq(await side("Left copy"), kept, "from Dupes, the copy marked KEEP is on the left");
+      t.eq(await side("Right copy"), spare, "and the clicked copy on the right");
+      await page.getByRole("button", { name: "Close", exact: true }).last().click();
+      await page.getByRole("button", { name: "Close", exact: true }).first().click();
       await page.keyboard.press("Escape");
       await page.getByPlaceholder(/^Search/).fill("");
     });
