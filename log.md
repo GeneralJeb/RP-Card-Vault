@@ -2,6 +2,22 @@
 
 Newest first. Each run adds one entry: the date, the section checked, GitHub issues seen, what was found (confirmed bugs with their pull requests; suspicions that couldn't be reproduced, and why; or nothing), what was queued, and any proposals round opened.
 
+## 2027-01-01 — section 10, The local server: who may use it, what it serves, starting and stopping
+
+On `dev` at b77eab9 (#128, #129 and #130 merged on 2027-01-01). `serve.js`, `SECURITY.md` and the section's tests haven't changed since section 10 was read in full on 2026-12-19.
+
+**Issues:** #131 (round 6, opened today by the panel), with nothing ticked. No others open. **Own pull requests:** none open (#128, #129 and #130 merged; #129 had `dev` merged in first to resolve the browser-test conflict with #128, and its Mac job then ran and passed).
+
+**Queued bug:** the Dupes mislabel. The merged fixes didn't touch `detectDupes` or `byteSignature`, so it's unchanged. Still deferred.
+
+**Read:** the `shutdown` route and `--restart` handling again (`server.on("error")`, `probeExisting`, `requestShutdown`). The section's three suites pass (127, 92 and 152 checks).
+
+**Checked, not bugs:** `shutdown` sits behind `vaultGuard` like every `/__vault/` route; `--restart` only asks a server that answers as the vault to stand down, once, and waits for the port before listening.
+
+**Findings:** nothing found.
+
+**Queued:** the Dupes mislabel (unchanged).
+
 ## 2026-12-31 — section 9, The local server: AI relay, destinations and workspace
 
 On `dev` at 6e0505c, unchanged. `serve.js` hasn't changed since section 9 was read in full on 2026-12-18.
